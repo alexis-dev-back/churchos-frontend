@@ -110,6 +110,7 @@ function firstAllowedModule(permissionCodes: string[]): string {
     ['ecodim.', '/ecodim'],
     ['attendance.', '/attendance'],
     ['pastoral.', '/pastoral'],
+    ['communication.', '/communication'],
     ['events.', '/events'],
     ['members.', '/members'],
     ['people.', '/people'],

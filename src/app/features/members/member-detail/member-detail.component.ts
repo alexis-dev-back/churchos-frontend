@@ -37,7 +37,7 @@ type MemberDetailTab = 'information' | 'family' | 'ministries' | 'attendance' | 
       </header>
 
       <p *ngIf="feedback" class="notice" [class.error]="feedbackIsError" role="status">{{ feedback }}</p>
-      <p *ngIf="invitationToken" class="token">Code d’invitation (5 chiffres) : <code>{{ invitationToken }}</code></p>
+      <p *ngIf="invitationToken" class="token">Jeton d’invitation : <code>{{ invitationToken }}</code></p>
 
       <section class="profile-card" aria-label="Résumé du membre">
         <img *ngIf="item.photo" class="profile-avatar profile-photo" [src]="item.photo" alt="Photo de profil" /><span *ngIf="!item.photo" class="profile-avatar">{{ initials(item) }}</span>
@@ -253,7 +253,7 @@ export class MemberDetailComponent implements OnInit {
   sendInvitation(): void {
     if (!this.member) return;
     this.memberService.resendInvitation(this.member.id).subscribe({
-      next: (response) => { this.invitationToken = response.invitation_token; this.feedback = 'Nouvelle invitation créée. Transmettez le code à 5 chiffres au membre.'; this.feedbackIsError = false; },
+      next: (response) => { this.invitationToken = response.invitation_token; this.feedback = 'Nouvelle invitation créée. Transmettez le jeton au membre.'; this.feedbackIsError = false; },
       error: (error) => { this.feedback = this.describeError(error); this.feedbackIsError = true; },
     });
   }

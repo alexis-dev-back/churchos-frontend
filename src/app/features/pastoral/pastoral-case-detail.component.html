@@ -1,0 +1,875 @@
+<main class="pastoral-detail-page">
+  <div class="detail-topline">
+    <a class="back-link" routerLink="/pastoral">
+      <svg class="icon"><use href="#i-chevron-left"></use></svg>Retour au suivi pastoral
+    </a>
+    <span class="privacy-chip"><svg class="icon"><use href="#i-lock"></use></svg>Dossier confidentiel</span>
+  </div>
+
+  <div class="notice-stack" *ngIf="errorMessage || successMessage">
+    <p class="alert error" role="alert" *ngIf="errorMessage">
+      <svg class="icon"><use href="#i-alert"></use></svg>
+      <span>{{ errorMessage }}</span>
+      <button class="alert-close" type="button" (click)="errorMessage = ''" aria-label="Fermer le message">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </p>
+    <p class="alert success" role="status" *ngIf="successMessage">
+      <svg class="icon"><use href="#i-check-circle"></use></svg>
+      <span>{{ successMessage }}</span>
+      <button class="alert-close" type="button" (click)="successMessage = ''" aria-label="Fermer le message">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </p>
+  </div>
+
+  <div class="detail-loading" *ngIf="loading">
+    <span class="spinner"></span>
+    Chargement du dossier pastoral…
+  </div>
+
+  <ng-container *ngIf="caseItem && !loading">
+    <section class="case-hero" [ngClass]="statusTone(caseItem.status)">
+      <div class="case-hero-main">
+        <span class="case-avatar">{{ initials }}</span>
+        <div class="case-title-wrap">
+          <p class="eyebrow">Dossier pastoral · {{ caseItem.church_name }}<span *ngIf="caseItem.campus_name"> · {{ caseItem.campus_name }}</span></p>
+          <h1>{{ caseItem.title }}</h1>
+          <p class="case-subject">
+            <svg class="icon"><use href="#i-user"></use></svg>{{ subjectName }}
+            <span class="dot-sep">•</span>
+            ouvert le {{ formatDate(caseItem.created_at) }}
+          </p>
+          <div class="case-badges">
+            <span class="status-pill" [ngClass]="statusTone(caseItem.status)">{{ statusLabel(caseItem.status) }}</span>
+            <span class="sensitivity-pill" [ngClass]="sensitivityTone(caseItem.sensitivity)">
+              <svg class="icon"><use href="#i-lock"></use></svg>{{ sensitivityLabel(caseItem.sensitivity) }}
+            </span>
+            <span class="priority-pill" [ngClass]="priorityTone(caseItem.priority)">{{ priorityLabel(caseItem.priority) }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="case-hero-side">
+        <div class="case-hero-meta">
+          <div>
+            <span>Responsable</span>
+            <strong>{{ caseItem.assigned_to_name || 'Non attribué' }}</strong>
+          </div>
+          <div>
+            <span>Prochaine échéance</span>
+            <strong [class.overdue]="isPastDue(caseItem.next_due_at)">
+              {{ caseItem.next_due_at ? formatDateTime(caseItem.next_due_at) : 'Aucune' }}
+            </strong>
+          </div>
+        </div>
+        <div class="case-hero-actions">
+          <button class="btn btn-secondary" type="button" *ngIf="can('pastoral.case.assign')" (click)="openAssign()">
+            <svg class="icon"><use href="#i-users"></use></svg>Attribuer
+          </button>
+          <button class="btn btn-secondary" type="button" *ngIf="can('pastoral.case.share')" (click)="openShare()">
+            <svg class="icon"><use href="#i-link"></use></svg>Partager
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div class="case-tabs-wrap">
+      <nav class="care-tabs" aria-label="Sections du dossier">
+        <button
+          *ngFor="let item of visibleTabs"
+          class="care-tab"
+          type="button"
+          [class.active]="tab === item.id"
+          [attr.aria-current]="tab === item.id ? 'page' : null"
+          (click)="openTab(item.id)"
+        >
+          <svg class="icon"><use [attr.href]="'#i-' + item.icon"></use></svg>
+          <span>{{ item.label }}</span>
+        </button>
+      </nav>
+    </div>
+
+    <section class="detail-grid" *ngIf="tab === 'overview'">
+      <div class="detail-main">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Vue d’ensemble</p>
+              <h2>Résumé du dossier</h2>
+              <p class="panel-sub">Les informations et accès sont limités au périmètre pastoral autorisé.</p>
+            </div>
+            <span class="privacy-chip"><svg class="icon"><use href="#i-shield"></use></svg>Confidentiel</span>
+          </div>
+          <div class="summary-grid">
+            <div class="summary-item">
+              <span>Catégorie</span>
+              <strong>{{ caseItem.category || 'Non renseignée' }}</strong>
+            </div>
+            <div class="summary-item">
+              <span>Responsable</span>
+              <strong>{{ caseItem.assigned_to_name || 'Non attribué' }}</strong>
+            </div>
+            <div class="summary-item">
+              <span>Prochaine échéance</span>
+              <strong [class.overdue]="isPastDue(caseItem.next_due_at)">
+                {{ caseItem.next_due_at ? formatDateTime(caseItem.next_due_at) : 'Aucune' }}
+              </strong>
+            </div>
+            <div class="summary-item">
+              <span>Dernière mise à jour</span>
+              <strong>{{ formatDateTime(caseItem.updated_at) }}</strong>
+            </div>
+            <div class="summary-item">
+              <span>Sujet accompagné</span>
+              <strong>{{ subjectName }}</strong>
+            </div>
+            <div class="summary-item">
+              <span>Église / campus</span>
+              <strong>{{ caseItem.church_name }}<span *ngIf="caseItem.campus_name"> · {{ caseItem.campus_name }}</span></strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Parcours</p>
+              <h2>Cycle de vie du dossier</h2>
+              <p class="panel-sub">Chaque étape est tracée pour garder la mémoire de l’accompagnement.</p>
+            </div>
+          </div>
+          <div class="lifecycle-steps">
+            <div class="lifecycle-step" [class.done]="!caseItem.closed_at" [class.current]="!caseItem.closed_at">
+              <span class="step-dot"></span>
+              <div>
+                <strong>Accompagnement en cours</strong>
+                <span>{{ statusLabel(caseItem.status) }}<ng-container *ngIf="caseItem.next_due_at"> · prochaine échéance le {{ formatDateTime(caseItem.next_due_at) }}</ng-container></span>
+              </div>
+            </div>
+            <div class="lifecycle-step" [class.done]="caseItem.closed_at" [class.current]="caseItem.closed_at">
+              <span class="step-dot"></span>
+              <div>
+                <strong>{{ caseItem.closed_at ? 'Dossier clôturé' : 'Clôture' }}</strong>
+                <span>{{ caseItem.closed_at ? formatDateTime(caseItem.closed_at) : 'À décider lorsque l’accompagnement sera terminé.' }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="lifecycle-actions" *ngIf="!caseItem.closed_at">
+            <button class="btn btn-secondary" type="button" *ngIf="can('pastoral.case.transition')" (click)="openTransition()">
+              <svg class="icon"><use href="#i-repeat"></use></svg>Faire évoluer le statut
+            </button>
+            <button class="btn btn-danger" type="button" *ngIf="can('pastoral.case.close')" (click)="openCloseCase()">
+              <svg class="icon"><use href="#i-check-circle"></use></svg>Clôturer le dossier
+            </button>
+          </div>
+          <div class="lifecycle-actions" *ngIf="caseItem.closed_at">
+            <button class="btn btn-secondary" type="button" *ngIf="can('pastoral.case.reopen')" (click)="openReopenCase()">
+              <svg class="icon"><use href="#i-repeat"></use></svg>Réouvrir le dossier
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="detail-side">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Référent</p>
+              <h2>Responsable du dossier</h2>
+            </div>
+          </div>
+          <div class="owner-row">
+            <span class="avatar">{{ ownerInitials }}</span>
+            <div>
+              <strong>{{ caseItem.assigned_to_name || 'Non attribué' }}</strong>
+              <span>Accompagnement pastoral</span>
+            </div>
+          </div>
+          <button class="btn btn-secondary full" type="button" *ngIf="can('pastoral.case.assign')" (click)="openAssign()">
+            <svg class="icon"><use href="#i-users"></use></svg>Changer de responsable
+          </button>
+        </section>
+
+        <section class="panel overview-stats">
+          <div class="overview-stat">
+            <span class="stat-icon"><svg class="icon"><use href="#i-check-square"></use></svg></span>
+            <div><strong>{{ openTaskCount }}</strong><span>tâche{{ openTaskCount > 1 ? 's' : '' }} ouverte{{ openTaskCount > 1 ? 's' : '' }}</span></div>
+          </div>
+          <div class="overview-stat">
+            <span class="stat-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+            <div><strong>{{ upcomingInteractionCount }}</strong><span>interaction{{ upcomingInteractionCount > 1 ? 's' : '' }} à venir</span></div>
+          </div>
+          <div class="overview-stat">
+            <span class="stat-icon"><svg class="icon"><use href="#i-edit"></use></svg></span>
+            <div><strong>{{ notesCount }}</strong><span>note{{ notesCount > 1 ? 's' : '' }} visible{{ notesCount > 1 ? 's' : '' }}</span></div>
+          </div>
+        </section>
+
+        <section class="privacy-card">
+          <span class="privacy-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
+          <div>
+            <strong>Accès maîtrisé</strong>
+            <p>Le dossier est limité aux personnes autorisées. Chaque action sensible est conservée dans le journal d’audit.</p>
+          </div>
+        </section>
+      </aside>
+    </section>
+
+    <section class="panel content-panel" *ngIf="tab === 'interactions'">
+      <div class="section-toolbar">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Présence & rencontres</p>
+            <h2>Interactions</h2>
+            <p class="panel-sub">Rencontres, appels et suivis programmés.</p>
+          </div>
+        </div>
+        <div class="section-actions">
+          <span class="section-count">{{ interactions.length }} interaction{{ interactions.length > 1 ? 's' : '' }}</span>
+          <button class="btn btn-primary" type="button" *ngIf="can('pastoral.interaction.create')" (click)="openInteractionForm()">
+            <svg class="icon"><use href="#i-plus"></use></svg>Planifier
+          </button>
+        </div>
+      </div>
+
+      <div class="timeline" *ngIf="interactions.length; else noInteractions">
+        <article class="timeline-item" *ngFor="let interaction of interactions" [ngClass]="interactionStatusTone(interaction.status)">
+          <div class="timeline-date">
+            <strong>{{ formatDay(interaction.scheduled_at) }}</strong>
+            <span>{{ formatMonth(interaction.scheduled_at) }}</span>
+          </div>
+          <div class="timeline-card">
+            <div class="timeline-head">
+              <div class="timeline-kind">
+                <span class="kind-icon"><svg class="icon"><use [attr.href]="'#i-' + interactionKindIcon(interaction.kind)"></use></svg></span>
+                <div>
+                  <strong>{{ interactionKindLabel(interaction.kind) }}</strong>
+                  <span>{{ formatDateTime(interaction.scheduled_at) }} · {{ interaction.location || 'Lieu à préciser' }}</span>
+                </div>
+              </div>
+              <span class="status-pill" [ngClass]="interactionStatusTone(interaction.status)">{{ interactionStatusLabel(interaction.status) }}</span>
+            </div>
+            <p class="timeline-objective">{{ interaction.objective || 'Aucun objectif précisé.' }}</p>
+            <div class="outcome-box" *ngIf="interaction.can_read_outcome && interaction.outcome">
+              <span>Compte rendu</span>
+              <p>{{ interaction.outcome }}</p>
+            </div>
+            <div class="timeline-actions" *ngIf="can('pastoral.interaction.update') && ['PLANNED', 'CONFIRMED', 'RESCHEDULED'].includes(interaction.status)">
+              <button type="button" (click)="openInteractionStatus(interaction, 'COMPLETED')">Marquer réalisée</button>
+              <button type="button" (click)="openInteractionStatus(interaction, 'MISSED')">Marquer manquée</button>
+              <button type="button" (click)="openInteractionStatus(interaction, 'RESCHEDULED')">Reporter</button>
+            </div>
+          </div>
+        </article>
+      </div>
+      <ng-template #noInteractions>
+        <div class="empty-state">
+          <svg class="icon"><use href="#i-calendar"></use></svg>
+          <strong>Aucune interaction enregistrée</strong>
+          <span>Planifiez une rencontre, un appel ou une visite pour garder le lien.</span>
+        </div>
+      </ng-template>
+    </section>
+
+    <section class="notes-layout" *ngIf="tab === 'notes'">
+      <div class="notes-main">
+        <form class="panel note-composer" *ngIf="can('pastoral.note.create')" (ngSubmit)="createNote()">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Nouvelle note</p>
+              <h2>Ajouter un fil de suivi</h2>
+              <p class="panel-sub">Ce qui a été partagé, ressenti ou décidé pendant l’accompagnement.</p>
+            </div>
+            <span class="privacy-chip"><svg class="icon"><use href="#i-lock"></use></svg>Privée par défaut</span>
+          </div>
+          <textarea name="noteContent" [(ngModel)]="noteContent" required rows="4" placeholder="Écrire avec respect, précision et sobriété…"></textarea>
+          <div class="composer-footer">
+            <label class="inline-field">
+              Sensibilité
+              <select name="noteSensitivity" [(ngModel)]="noteSensitivity">
+                <option value="PRIVATE">Privée</option>
+                <option value="CASE_TEAM">Équipe du dossier</option>
+                <option value="RESTRICTED">Restreinte</option>
+              </select>
+            </label>
+            <button class="btn btn-primary" type="submit" [disabled]="saving || !noteContent.trim()">
+              <svg class="icon"><use href="#i-plus"></use></svg>{{ saving ? 'Enregistrement…' : 'Enregistrer la note' }}
+            </button>
+          </div>
+        </form>
+
+        <div class="notes-list" *ngIf="notes.length; else noNotes">
+          <article class="note-card" *ngFor="let note of notes">
+            <header>
+              <span class="avatar small">{{ noteInitials(note) }}</span>
+              <div>
+                <strong>{{ note.author_name }}</strong>
+                <span>{{ formatDateTime(note.created_at) }}</span>
+              </div>
+              <span class="status-pill" [ngClass]="noteSensitivityTone(note.sensitivity)">{{ noteSensitivityLabel(note.sensitivity) }}</span>
+            </header>
+            <p class="note-content">{{ note.content }}</p>
+            <div class="note-actions">
+              <button *ngIf="note.can_edit" type="button" (click)="startNoteEdit(note)">
+                <svg class="icon"><use href="#i-edit"></use></svg>Corriger
+              </button>
+              <button type="button" (click)="toggleNoteHistory(note)">
+                <svg class="icon"><use href="#i-clock"></use></svg>Historique
+              </button>
+              <button
+                *ngIf="can('pastoral.note.share') && note.author === currentUserId"
+                type="button"
+                (click)="openNoteShare(note)"
+              >
+                <svg class="icon"><use href="#i-link"></use></svg>Partager
+              </button>
+            </div>
+            <form class="note-edit" *ngIf="editingNoteId === note.id" (ngSubmit)="saveNoteRevision(note)">
+              <label>
+                Contenu corrigé
+                <textarea [name]="'edit-note-' + note.id" [(ngModel)]="noteEditContent" required rows="4"></textarea>
+              </label>
+              <label>
+                Motif de correction
+                <input [name]="'reason-note-' + note.id" [(ngModel)]="noteEditReason" required maxlength="500" />
+              </label>
+              <div class="edit-actions">
+                <button class="btn btn-secondary" type="button" (click)="cancelNoteEdit()">Annuler</button>
+                <button class="btn btn-primary" type="submit" [disabled]="saving">Enregistrer la correction</button>
+              </div>
+            </form>
+            <div class="revision-list" *ngIf="noteHistoryId === note.id">
+              <article *ngFor="let revision of noteRevisions">
+                <small>{{ revision.actor }} · {{ formatDateTime(revision.created_at) }} · {{ revision.reason }}</small>
+                <p>{{ revision.content }}</p>
+              </article>
+              <p *ngIf="!noteRevisions.length">Aucune correction antérieure.</p>
+            </div>
+          </article>
+        </div>
+        <ng-template #noNotes>
+          <div class="empty-state">
+            <svg class="icon"><use href="#i-edit"></use></svg>
+            <strong>Aucune note visible</strong>
+            <span>Les notes partagées avec votre compte apparaîtront ici.</span>
+          </div>
+        </ng-template>
+      </div>
+
+      <aside class="notes-side">
+        <section class="panel note-policy">
+          <span class="policy-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
+          <h3>La confiance se cultive</h3>
+          <p>Une note n’est pas un rapport : elle garde la mémoire du soin, sans exposer inutilement la personne.</p>
+          <ul>
+            <li>Les notes privées restent visibles à leur auteur.</li>
+            <li>Le partage est nominatif et révocable.</li>
+            <li>Chaque correction conserve l’historique.</li>
+          </ul>
+        </section>
+      </aside>
+    </section>
+
+    <section class="panel content-panel" *ngIf="tab === 'tasks'">
+      <div class="section-toolbar">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Actions de suivi</p>
+            <h2>Actions &amp; tâches</h2>
+            <p class="panel-sub">Chaque tâche est attribuée à un responsable autorisé.</p>
+          </div>
+        </div>
+        <div class="section-actions">
+          <span class="section-count">{{ tasks.length }} action{{ tasks.length > 1 ? 's' : '' }}</span>
+          <button class="btn btn-primary" type="button" *ngIf="can('pastoral.task.create')" (click)="openTaskForm()">
+            <svg class="icon"><use href="#i-plus"></use></svg>Ajouter une tâche
+          </button>
+        </div>
+      </div>
+
+      <div class="detail-task-list" *ngIf="tasks.length; else noTasks">
+        <article class="detail-task" *ngFor="let task of tasks" [ngClass]="taskAccentTone(task)">
+          <div class="detail-task-main">
+            <span class="detail-task-mark"><svg class="icon"><use href="#i-check-square"></use></svg></span>
+            <div class="detail-task-copy">
+              <div class="detail-task-head">
+                <h3>{{ task.title }}</h3>
+                <span class="status-pill" [ngClass]="taskStatusTone(task.status)">{{ taskStatusLabel(task.status) }}</span>
+                <span class="priority-pill" [ngClass]="priorityTone(task.priority)">{{ priorityLabel(task.priority) }}</span>
+              </div>
+              <p>{{ task.description || 'Aucune description complémentaire.' }}</p>
+              <div class="detail-task-meta">
+                <span><svg class="icon"><use href="#i-user"></use></svg>{{ task.assigned_to_name }}</span>
+                <span [class.overdue]="isPastDue(task.due_at)">
+                  <svg class="icon"><use href="#i-clock"></use></svg>{{ task.due_at ? formatDateTime(task.due_at) : 'Sans échéance' }}
+                </span>
+              </div>
+            </div>
+          </div>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            *ngIf="can('pastoral.task.manage') && task.status !== 'DONE' && task.status !== 'CANCELLED'"
+            (click)="openTaskCompletion(task)"
+          >
+            <svg class="icon"><use href="#i-check-circle"></use></svg>Marquer terminée
+          </button>
+        </article>
+      </div>
+      <ng-template #noTasks>
+        <div class="empty-state">
+          <svg class="icon"><use href="#i-check-square"></use></svg>
+          <strong>Aucune tâche enregistrée</strong>
+          <span>Ajoutez une action pour garder le fil du suivi.</span>
+        </div>
+      </ng-template>
+    </section>
+
+    <section class="panel content-panel" *ngIf="tab === 'history'">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Traçabilité</p>
+          <h2>Historique du dossier</h2>
+          <p class="panel-sub">Journal d’attribution, de statut et de rendez-vous.</p>
+        </div>
+      </div>
+      <div class="history-timeline" *ngIf="historyGroups.length; else noHistory">
+        <section class="history-group" *ngFor="let group of historyGroups">
+          <h3>
+            <span class="group-icon"><svg class="icon"><use [attr.href]="'#i-' + group.icon"></use></svg></span>
+            {{ group.title }}
+          </h3>
+          <article class="history-row" *ngFor="let item of group.items">
+            <span class="history-dot"></span>
+            <div>
+              <strong>{{ historyTransition(item, group.id) }}</strong>
+              <p *ngIf="item['reason']">{{ item['reason'] }}</p>
+              <small>{{ item['actor'] || 'Système' }} · {{ formatDateTime(historyCreatedAt(item)) }}</small>
+            </div>
+          </article>
+        </section>
+      </div>
+      <ng-template #noHistory>
+        <div class="empty-state">
+          <svg class="icon"><use href="#i-clock"></use></svg>
+          <strong>Aucun événement historique</strong>
+          <span>Les prochaines actions apparaîtront ici.</span>
+        </div>
+      </ng-template>
+    </section>
+
+    <section class="panel content-panel" *ngIf="tab === 'audit'">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Sécurité</p>
+          <h2>Journal d’audit</h2>
+          <p class="panel-sub">Événements sensibles sans contenu de notes ni de prières.</p>
+        </div>
+        <span class="section-count">{{ auditEvents.length }} événement{{ auditEvents.length > 1 ? 's' : '' }}</span>
+      </div>
+      <div class="audit-list" *ngIf="auditEvents.length; else noAudit">
+        <article class="audit-row" *ngFor="let event of auditEvents">
+          <span class="audit-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
+          <div>
+            <strong>{{ auditActionLabel(event.action) }}</strong>
+            <span>{{ event.actor || 'Compte supprimé' }} · {{ formatDateTime(event.created_at) }}</span>
+          </div>
+          <span class="status-pill" [class.failed]="event.result !== 'SUCCESS'">{{ auditResultLabel(event.result) }}</span>
+        </article>
+      </div>
+      <ng-template #noAudit>
+        <div class="empty-state">
+          <svg class="icon"><use href="#i-shield"></use></svg>
+          <strong>Aucun événement d’audit</strong>
+          <span>Les actions sensibles apparaîtront ici.</span>
+        </div>
+      </ng-template>
+    </section>
+
+    <div class="care-modal-backdrop" *ngIf="showAssign" (click)="showAssign = false">
+      <form class="care-modal narrow" (ngSubmit)="assignCase()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="assign-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-users"></use></svg></span>
+            <div>
+              <p class="eyebrow">Responsable</p>
+              <h2 id="assign-title">Attribuer le dossier</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showAssign = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">Choisissez une personne disponible et expliquez brièvement la raison de cette attribution.</p>
+          <label class="field">
+            <span>Responsable</span>
+            <select name="assignee" [(ngModel)]="assigneeId">
+              <option [ngValue]="null">Non attribué</option>
+              <option *ngFor="let suggestion of assigneeSuggestions" [ngValue]="suggestion.id">
+                {{ suggestion.username }} · {{ suggestion.active_case_count }} dossier(s) actif(s)
+              </option>
+            </select>
+          </label>
+          <p class="empty-inline" *ngIf="!assigneeSuggestions.length">Aucune suggestion disponible pour votre périmètre.</p>
+          <label class="field">
+            <span>Motif de l’attribution *</span>
+            <textarea name="assignReason" [(ngModel)]="assignmentReason" required maxlength="500" rows="3" placeholder="Ex. Reprise du suivi après une visite à domicile."></textarea>
+          </label>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showAssign = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !assignmentReason.trim()">
+            {{ saving ? 'Enregistrement…' : 'Confirmer l’attribution' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showShare" (click)="showShare = false">
+      <form class="care-modal narrow" (ngSubmit)="shareCase()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="share-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-link"></use></svg></span>
+            <div>
+              <p class="eyebrow">Partage sécurisé</p>
+              <h2 id="share-title">Partager le dossier</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showShare = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">Le partage est nominatif et limité au niveau d’accès choisi.</p>
+          <label class="field">
+            <span>Utilisateur *</span>
+            <select name="shareUser" [(ngModel)]="shareUserId" required>
+              <option [ngValue]="null">Sélectionner</option>
+              <option *ngFor="let suggestion of assigneeSuggestions" [ngValue]="suggestion.id">{{ suggestion.username }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Niveau d’accès</span>
+            <select name="accessLevel" [(ngModel)]="accessLevel">
+              <option value="READ">Lecture</option>
+              <option value="EDIT">Modification</option>
+            </select>
+          </label>
+          <div class="privacy-note-box">
+            <svg class="icon"><use href="#i-shield"></use></svg>
+            <p>La personne pourra consulter le dossier selon son propre périmètre de permissions.</p>
+          </div>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showShare = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || shareUserId === null">
+            {{ saving ? 'Partage…' : 'Partager le dossier' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showTransition" (click)="showTransition = false">
+      <form class="care-modal narrow" (ngSubmit)="transitionCase()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="transition-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-repeat"></use></svg></span>
+            <div>
+              <p class="eyebrow">Parcours du dossier</p>
+              <h2 id="transition-title">Faire évoluer le statut</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showTransition = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">Le changement sera tracé dans l’historique avec son motif.</p>
+          <label class="field">
+            <span>Nouveau statut *</span>
+            <input name="newStatus" [(ngModel)]="newStatus" required maxlength="40" placeholder="Ex. IN_PROGRESS" />
+          </label>
+          <label class="field">
+            <span>Motif du changement *</span>
+            <textarea name="transitionReason" [(ngModel)]="transitionReason" required maxlength="500" rows="3" placeholder="Ex. La personne a repris contact et souhaite poursuivre."></textarea>
+          </label>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showTransition = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !newStatus.trim() || !transitionReason.trim()">
+            {{ saving ? 'Mise à jour…' : 'Mettre à jour' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showClose" (click)="showClose = false">
+      <form class="care-modal narrow" (ngSubmit)="submitCloseCase()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="close-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span>
+            <div>
+              <p class="eyebrow">Fin d’accompagnement</p>
+              <h2 id="close-title">Clôturer le dossier</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showClose = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">La clôture conserve l’historique et reste réversible par une personne autorisée.</p>
+          <label class="field">
+            <span>Motif de clôture *</span>
+            <textarea name="closeReason" [(ngModel)]="closeReason" required maxlength="500" rows="3" placeholder="Ex. L’accompagnement a trouvé son terme, la personne est apaisée."></textarea>
+          </label>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showClose = false">Annuler</button>
+          <button class="btn btn-danger" type="submit" [disabled]="saving || !closeReason.trim()">
+            {{ saving ? 'Clôture…' : 'Clôturer le dossier' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showReopen" (click)="showReopen = false">
+      <form class="care-modal narrow" (ngSubmit)="submitReopenCase()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="reopen-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-repeat"></use></svg></span>
+            <div>
+              <p class="eyebrow">Reprise du suivi</p>
+              <h2 id="reopen-title">Réouvrir le dossier</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showReopen = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">Indiquez le motif et la nouvelle échéance pour reprendre l’accompagnement.</p>
+          <label class="field">
+            <span>Motif de réouverture *</span>
+            <textarea name="reopenReason" [(ngModel)]="reopenReason" required maxlength="500" rows="3" placeholder="Ex. La personne a sollicité un nouveau temps de rencontre."></textarea>
+          </label>
+          <label class="field">
+            <span>Nouvelle échéance *</span>
+            <input name="reopenDueAt" type="datetime-local" [(ngModel)]="reopenDueAt" required />
+          </label>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showReopen = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !reopenReason.trim() || !reopenDueAt">
+            {{ saving ? 'Réouverture…' : 'Réouvrir le dossier' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showInteractionForm" (click)="showInteractionForm = false">
+      <form class="care-modal" (ngSubmit)="createInteraction()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="interaction-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+            <div>
+              <p class="eyebrow">Présence</p>
+              <h2 id="interaction-title">Planifier une interaction</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showInteractionForm = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">Choisissez le format et le moment qui conviennent à la personne.</p>
+          <div class="form-grid">
+            <label class="field">
+              <span>Type</span>
+              <select name="kind" [(ngModel)]="interactionForm.kind">
+                <option *ngFor="let kind of availableInteractionKinds" [value]="kind.code">{{ kind.label }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Date et heure *</span>
+              <input name="scheduledAt" type="datetime-local" [(ngModel)]="interactionForm.scheduled_at" required />
+            </label>
+            <label class="field full">
+              <span>Objectif</span>
+              <input name="objective" [(ngModel)]="interactionForm.objective" maxlength="500" placeholder="Ex. Écouter, comprendre le besoin, convenir de la suite." />
+            </label>
+            <label class="field full">
+              <span>Lieu</span>
+              <input name="location" [(ngModel)]="interactionForm.location" maxlength="240" placeholder="Ex. Bureau pastoral, domicile, téléphone…" />
+            </label>
+          </div>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showInteractionForm = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !interactionForm.scheduled_at">
+            {{ saving ? 'Enregistrement…' : 'Planifier' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showInteractionStatus && interactionStatusTarget" (click)="showInteractionStatus = false">
+      <form class="care-modal narrow" (ngSubmit)="submitInteractionStatus()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="interaction-status-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-repeat"></use></svg></span>
+            <div>
+              <p class="eyebrow">Mise à jour</p>
+              <h2 id="interaction-status-title">{{ interactionStatusLabel(interactionNextStatus) }}</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showInteractionStatus = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">{{ interactionKindLabel(interactionStatusTarget.kind) }} · {{ formatDateTime(interactionStatusTarget.scheduled_at) }}</p>
+          <label class="field" *ngIf="interactionNextStatus === 'RESCHEDULED'">
+            <span>Nouvelle date et heure *</span>
+            <input name="interactionRescheduledAt" type="datetime-local" [(ngModel)]="interactionRescheduledAt" required />
+          </label>
+          <label class="field">
+            <span>Motif de mise à jour *</span>
+            <textarea name="interactionStatusReason" [(ngModel)]="interactionStatusReason" required rows="3" placeholder="Ex. La rencontre a eu lieu et la personne souhaite poursuivre."></textarea>
+          </label>
+          <label class="field" *ngIf="can('pastoral.interaction.outcome.update')">
+            <span>Compte rendu (facultatif)</span>
+            <textarea name="interactionOutcome" [(ngModel)]="interactionOutcome" rows="3" placeholder="Ce qui a été partagé, décidé ou observé."></textarea>
+          </label>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showInteractionStatus = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !interactionStatusReason.trim()">
+            {{ saving ? 'Enregistrement…' : 'Mettre à jour' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showTaskForm" (click)="showTaskForm = false">
+      <form class="care-modal" (ngSubmit)="createTask()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="task-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-check-square"></use></svg></span>
+            <div>
+              <p class="eyebrow">Action de suivi</p>
+              <h2 id="task-title">Nouvelle tâche</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showTaskForm = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">Une action concrète, portée par une personne identifiée.</p>
+          <div class="form-grid">
+            <label class="field full">
+              <span>Action à réaliser *</span>
+              <input name="taskTitle" [(ngModel)]="taskForm.title" maxlength="180" required placeholder="Ex. Appeler la personne pour prendre des nouvelles." />
+            </label>
+            <label class="field full">
+              <span>Description</span>
+              <input name="taskDescription" [(ngModel)]="taskForm.description" maxlength="500" placeholder="Précisions utiles pour réaliser l’action." />
+            </label>
+            <label class="field">
+              <span>Échéance</span>
+              <input name="taskDueAt" type="datetime-local" [(ngModel)]="taskForm.due_at" />
+            </label>
+            <label class="field">
+              <span>Responsable *</span>
+              <select name="taskAssignee" [(ngModel)]="taskForm.assigned_to" required>
+                <option [ngValue]="null">Sélectionner</option>
+                <option *ngFor="let suggestion of assigneeSuggestions" [ngValue]="suggestion.id">{{ suggestion.username }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Priorité</span>
+              <select name="taskPriority" [(ngModel)]="taskForm.priority">
+                <option value="LOW">Faible</option>
+                <option value="NORMAL">Normale</option>
+                <option value="HIGH">Élevée</option>
+                <option value="URGENT">Urgente</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showTaskForm = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !taskForm.title.trim() || taskForm.assigned_to === null">
+            {{ saving ? 'Création…' : 'Créer la tâche' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showNoteShare && noteShareTarget" (click)="showNoteShare = false">
+      <form class="care-modal narrow" (ngSubmit)="submitNoteShare()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="note-share-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-link"></use></svg></span>
+            <div>
+              <p class="eyebrow">Partage nominatif</p>
+              <h2 id="note-share-title">Partager la note</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showNoteShare = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">Indiquez l’identifiant du compte autorisé à consulter cette note.</p>
+          <label class="field">
+            <span>Identifiant utilisateur *</span>
+            <input name="noteShareUser" type="number" min="1" [(ngModel)]="noteShareUserId" required />
+          </label>
+          <div class="privacy-note-box">
+            <svg class="icon"><use href="#i-shield"></use></svg>
+            <p>Le partage est nominatif. Il peut être retiré ultérieurement par une personne autorisée.</p>
+          </div>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showNoteShare = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !noteShareUserId">
+            {{ saving ? 'Partage…' : 'Partager la note' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+
+    <div class="care-modal-backdrop" *ngIf="showTaskCompletion && taskCompletionTarget" (click)="showTaskCompletion = false">
+      <form class="care-modal narrow" (ngSubmit)="submitTaskCompletion()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="task-complete-title">
+        <header class="modal-head">
+          <div class="modal-title-wrap">
+            <span class="modal-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span>
+            <div>
+              <p class="eyebrow">Action de suivi</p>
+              <h2 id="task-complete-title">Marquer la tâche terminée</h2>
+            </div>
+          </div>
+          <button class="modal-close" type="button" (click)="showTaskCompletion = false" aria-label="Fermer">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <p class="modal-intro">{{ taskCompletionTarget.title }}</p>
+          <label class="field">
+            <span>Motif de clôture *</span>
+            <textarea name="taskCompletionReason" [(ngModel)]="taskCompletionReason" required rows="3" placeholder="Ex. La personne a été contactée et l’action est terminée."></textarea>
+          </label>
+        </div>
+        <footer class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="showTaskCompletion = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || !taskCompletionReason.trim()">
+            {{ saving ? 'Enregistrement…' : 'Marquer terminée' }}
+          </button>
+        </footer>
+      </form>
+    </div>
+  </ng-container>
+</main>

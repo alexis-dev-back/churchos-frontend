@@ -9,6 +9,7 @@ export interface Church {
   address?: string;
   email?: string;
   country?: string;
+  logo_primary?: string | null;
   is_active?: boolean;
 }
 
@@ -22,6 +23,7 @@ export interface PlatformUser {
   organization: string | null;
   organization_id: string | null;
   role: string | null;
+  church_id?: string | null;
 }
 
 export interface Campus {

@@ -94,8 +94,15 @@ export class TenantService {
     return this.http.delete<void>(`${this.apiUrl}/superadmin/churches/${id}/`);
   }
 
-  createPlatformUser(payload: { username: string; email: string; password: string; tenant_id?: string; role?: 'admin' | 'member' }): Observable<{ id: number | string; username: string; email: string; organization_id: string | null; role: string | null }> {
-    return this.http.post<{ id: number | string; username: string; email: string; organization_id: string | null; role: string | null }>(`${this.apiUrl}/superadmin/users/`, payload);
+  createPlatformUser(payload: { username: string; email: string; password: string; tenant_id?: string; role?: 'admin' | 'member'; church_id?: string }): Observable<{ id: number | string; username: string; email: string; organization_id: string | null; role: string | null; church_id: string | null }> {
+    return this.http.post<{ id: number | string; username: string; email: string; organization_id: string | null; role: string | null; church_id: string | null }>(`${this.apiUrl}/superadmin/users/`, payload);
+  }
+
+  assignPlatformUserChurch(userId: number | string, churchId: string): Observable<{ id: number | string; username: string; organization_id: string; church_id: string }> {
+    return this.http.post<{ id: number | string; username: string; organization_id: string; church_id: string }>(
+      `${this.apiUrl}/superadmin/users/${userId}/church/`,
+      { church_id: churchId },
+    );
   }
 
   setOrganization(org: Organization | null): void {

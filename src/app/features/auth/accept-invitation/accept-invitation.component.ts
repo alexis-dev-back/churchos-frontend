@@ -9,8 +9,8 @@ import { AuthService } from '../../../core/services/auth.service';
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   template: `
-    <section class="auth"><form [formGroup]="form" (ngSubmit)="submit()"><p class="eyebrow">CHURCHOS</p><h1>Activer mon compte</h1><p class="intro">Saisissez l’adresse e-mail associée à votre invitation et le code à 5 chiffres transmis par l’administrateur. Choisissez ensuite votre nom d’utilisateur et votre mot de passe.</p>
-      <label>Adresse e-mail<input type="email" formControlName="email" autocomplete="email" /></label><label>Code d’invitation (5 chiffres)<input type="text" formControlName="token" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="one-time-code" /></label><label>Nom d’utilisateur<input type="text" formControlName="username" autocomplete="username" autocapitalize="none" /></label><label>Nouveau mot de passe<input type="password" formControlName="password" autocomplete="new-password" /></label><label>Confirmer le mot de passe<input type="password" formControlName="password_confirmation" autocomplete="new-password" /></label>
+    <section class="auth"><form [formGroup]="form" (ngSubmit)="submit()"><p class="eyebrow">CHURCHOS</p><h1>Activer mon compte</h1><p class="intro">Saisissez l’adresse e-mail associée à votre invitation et le jeton transmis par l’administrateur. Choisissez ensuite votre nom d’utilisateur et votre mot de passe.</p>
+      <label>Adresse e-mail<input type="email" formControlName="email" autocomplete="email" /></label><label>Jeton d’invitation<input type="text" formControlName="token" pattern="[A-Z2-9]{10}" maxlength="10" autocomplete="one-time-code" /></label><label>Nom d’utilisateur<input type="text" formControlName="username" autocomplete="username" autocapitalize="none" /></label><label>Nouveau mot de passe<input type="password" formControlName="password" autocomplete="new-password" /></label><label>Confirmer le mot de passe<input type="password" formControlName="password_confirmation" autocomplete="new-password" /></label>
       <p class="error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p><p class="success" *ngIf="successMessage" role="status">{{ successMessage }}</p><button type="submit" [disabled]="form.invalid || loading">{{ loading ? 'Activation…' : 'Activer le compte' }}</button><a routerLink="/login">Retour à la connexion</a>
     </form></section>
   `,
@@ -21,7 +21,7 @@ import { AuthService } from '../../../core/services/auth.service';
 export class AcceptInvitationComponent {
   form = this.fb.group({
     email: ['', [Validators.required, Validators.email]],
-    token: ['', [Validators.required, Validators.pattern(/^\d{5}$/)]],
+    token: ['', [Validators.required, Validators.pattern(/^[A-Z2-9]{10}$/)]],
     username: ['', [Validators.required, Validators.maxLength(150)]],
     password: ['', [Validators.required, Validators.minLength(8)]],
     password_confirmation: ['', Validators.required],

@@ -98,6 +98,10 @@ export class EcodimService {
     return this.http.patch<EcodimChild>(`${this.apiUrl}/children/${childId}/`, payload);
   }
 
+  updateChild(childId: string, payload: Pick<EcodimChild, 'first_name' | 'last_name' | 'date_of_birth' | 'gender' | 'status' | 'member' | 'family'>): Observable<EcodimChild> {
+    return this.http.patch<EcodimChild>(`${this.apiUrl}/children/${childId}/`, payload);
+  }
+
   createClass(payload: {
     church_id: string;
     name: string;

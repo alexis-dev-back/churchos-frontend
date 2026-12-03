@@ -3,33 +3,31 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, finalize, map, Observable, shareReplay, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { AuthTokens } from '../models/auth';
+import { AuthService } from '../services/auth.service';
 
 let refreshInFlight: Observable<string> | null = null;
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const accessToken = localStorage.getItem('churchos_access_token');
-  const refreshToken = localStorage.getItem('churchos_refresh_token');
+  const auth = inject(AuthService);
   const router = inject(Router);
   const rawHttp = new HttpClient(inject(HttpBackend));
 
+  const accessToken = auth.getAccessToken();
   const authReq = accessToken
-    ? req.clone({ setHeaders: { Authorization: `Bearer ${accessToken}` } })
-    : req;
+    ? req.clone({ setHeaders: { Authorization: `Bearer ${accessToken}` }, withCredentials: true })
+    : req.clone({ withCredentials: true });
 
   return next(authReq).pipe(
     catchError((error: HttpErrorResponse) => {
-      const isAuthRequest = /\/auth\/(login|register|refresh|logout|accept-invitation|select-organization)\//.test(req.url);
-      if (error.status === 401 && refreshToken && !isAuthRequest) {
+      const isAuthRequest = /\/auth\/(login|register|refresh|logout|accept-invitation|select-organization|superadmin\/(confirm-login|change-password))\//.test(req.url);
+      if (error.status === 401 && !isAuthRequest) {
         if (!refreshInFlight) {
-          refreshInFlight = rawHttp.post<{ access: string; refresh?: string }>(`${environment.apiBaseUrl}/auth/refresh/`, { refresh: refreshToken }).pipe(
-            tap((tokens) => {
-              localStorage.setItem('churchos_access_token', tokens.access);
-              if (tokens.refresh) localStorage.setItem('churchos_refresh_token', tokens.refresh);
-            }),
+          refreshInFlight = rawHttp.post<AuthTokens>(`${environment.apiBaseUrl}/auth/refresh/`, {}, { withCredentials: true }).pipe(
+            tap((tokens) => auth.updateTokens(tokens)),
             map((tokens) => tokens.access),
             catchError((refreshError: unknown) => {
-              localStorage.removeItem('churchos_access_token');
-              localStorage.removeItem('churchos_refresh_token');
+              auth.clearSession();
               router.navigateByUrl('/login');
               return throwError(() => refreshError);
             }),
@@ -37,12 +35,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             shareReplay({ bufferSize: 1, refCount: false }),
           );
         }
-        return refreshInFlight.pipe(switchMap((token) => next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }))));
-      }
-      if (error.status === 401 && !isAuthRequest) {
-        localStorage.removeItem('churchos_access_token');
-        localStorage.removeItem('churchos_refresh_token');
-        router.navigateByUrl('/login');
+        return refreshInFlight.pipe(switchMap((token) => next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` }, withCredentials: true }))));
       }
       return throwError(() => error);
     }),

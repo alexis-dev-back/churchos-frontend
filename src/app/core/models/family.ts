@@ -1,5 +1,6 @@
 export interface Family {
   id: string;
+  church?: string | null;
   name: string;
   address?: string;
   neighborhood?: string;

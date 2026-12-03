@@ -1,0 +1,356 @@
+<main class="page child-page">
+  <a class="back-link" routerLink="/ecodim"><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>Retour à ECODIM</a>
+
+  <p class="feedback error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p>
+  <div class="loading-state" *ngIf="loading" role="status">Chargement du dossier de l’enfant…</div>
+
+  <ng-container *ngIf="!loading && child as item">
+    <header class="profile-hero" id="overview">
+      <div class="profile-avatar-wrap">
+        {{ initials }}
+        <span class="profile-status-dot" *ngIf="item.status === 'ACTIVE'"></span>
+      </div>
+      <div class="profile-copy">
+        <p class="profile-kicker">Dossier enfant · {{ item.reference }}</p>
+        <h1>{{ item.first_name }} {{ item.last_name }}</h1>
+        <div class="profile-meta">
+          <span [class]="'status-pill ' + (item.status === 'ACTIVE' ? 'present' : 'absent')">{{ item.status === 'ACTIVE' ? 'Actif' : item.status === 'INACTIVE' ? 'Inactif' : 'Archivé' }}</span>
+          <span>{{ ageLabel }}</span>
+          <span class="meta-dot"></span>
+          <span>{{ className }}</span>
+          <span class="meta-dot"></span>
+          <span>{{ churchName }}</span>
+          <span class="meta-dot meta-hide"></span>
+          <span class="meta-hide">{{ isPresentToday ? 'Remis aujourd’hui' : 'En suivi' }}</span>
+        </div>
+        <p class="profile-sub">Dernière mise à jour le {{ item.updated_at | date: 'dd MMM yyyy' }} · <strong>Responsable principal : {{ primaryGuardian?.name || 'Non renseigné' }}</strong></p>
+      </div>
+      <div class="profile-actions">
+        <button class="btn btn-secondary" type="button" *ngIf="context?.can_manage" (click)="openEditForm()"><svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>Modifier</button>
+        <button class="btn btn-secondary" type="button" (click)="printDossier()"><svg class="icon" aria-hidden="true"><use href="#i-printer"></use></svg>Imprimer</button>
+        <button class="btn btn-primary" type="button" *ngIf="context?.can_manage" (click)="openPickupModal()"><svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>Confirmer la remise</button>
+      </div>
+      <div class="profile-facts">
+        <div class="profile-fact"><span>Classe actuelle</span><strong>{{ className }}</strong><small>{{ classMeta }}</small></div>
+        <div class="profile-fact"><span>Responsable principal</span><strong>{{ primaryGuardian?.name || 'Non renseigné' }}</strong><small>{{ primaryGuardian?.phone || 'Téléphone non renseigné' }}</small></div>
+        <div class="profile-fact"><span>Famille</span><strong>{{ familyLabel }}</strong><small>{{ guardianCount }} responsable(s) enregistré(s)</small></div>
+        <div class="profile-fact"><span>Dossier complété</span><strong>{{ completionPercent }} %</strong><div class="progress"><span [style.width.%]="completionPercent"></span></div><small>{{ completionMissing }} élément(s) à compléter</small></div>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="Sections du dossier enfant">
+      <button class="tab" type="button" [class.active]="selectedTab === 'overview'" (click)="selectTab('overview')">Vue d'ensemble</button>
+      <button class="tab" type="button" [class.active]="selectedTab === 'attendance'" (click)="selectTab('attendance')">Présences</button>
+      <button class="tab" type="button" [class.active]="selectedTab === 'security'" (click)="selectTab('security')">Sécurité <span class="tab-badge">{{ authorizations.length }}</span></button>
+      <button class="tab" type="button" [class.active]="selectedTab === 'contacts'" (click)="selectTab('contacts')">Contacts</button>
+      <button class="tab" type="button" [class.active]="selectedTab === 'documents'" (click)="selectTab('documents')">Documents <span class="tab-badge warn">{{ documentRows.length - 1 }}</span></button>
+      <button class="tab" type="button" [class.active]="selectedTab === 'notes'" (click)="selectTab('notes')">Notes</button>
+    </nav>
+
+    <div class="child-layout">
+      <div class="child-main">
+        <section class="panel" id="identity">
+          <div class="panel-head">
+            <div><p class="eyebrow">Identité</p><h2>Informations personnelles</h2><p>État civil, rattachement et parcours ECODIM.</p></div>
+            <button class="link-btn" type="button" *ngIf="context?.can_manage" (click)="openEditForm()">Modifier <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+          </div>
+          <div class="panel-body">
+            <div class="info-grid">
+              <div class="info-item"><span>Date de naissance</span><strong>{{ item.date_of_birth ? (item.date_of_birth | date: 'dd MMMM yyyy') : 'Non renseignée' }}</strong><small>{{ ageLabel }}</small></div>
+              <div class="info-item"><span>Genre</span><strong>{{ genderLabel }}</strong><small>Fiche mise à jour le {{ item.updated_at | date: 'dd/MM/yyyy' }}</small></div>
+              <div class="info-item"><span>Famille</span><strong>{{ familyLabel }}</strong><small>{{ guardianCount }} responsable(s) enregistré(s)</small></div>
+              <div class="info-item"><span>Profil membre lié</span><strong>{{ memberLabel }}</strong><button class="inline-link" type="button" *ngIf="context?.can_manage" (click)="openEditForm()">Lier un profil <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button></div>
+              <div class="info-item"><span>Classe actuelle</span><strong>{{ className }}</strong><small>{{ classMeta }}</small><button class="inline-link" type="button" *ngIf="context?.can_manage" (click)="openClassForm()">Changer la classe <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button></div>
+              <div class="info-item"><span>Responsable principal</span><strong>{{ primaryGuardian?.name || 'Non renseigné' }}</strong><small>{{ primaryGuardian?.phone || 'Téléphone non renseigné' }}</small></div>
+              <div class="info-item"><span>Église</span><strong>{{ churchName }}</strong><small>Organisation active</small></div>
+              <div class="info-item"><span>Dossier créé le</span><strong>{{ item.created_at | date: 'dd/MM/yyyy' }}</strong><small>Référence {{ item.reference }}</small></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="detail-two-col">
+          <section class="panel" id="contacts">
+            <div class="panel-head">
+              <div><p class="eyebrow">Famille</p><h2>Contacts &amp; responsables</h2></div>
+              <button class="link-btn" type="button" *ngIf="context?.can_manage" (click)="openGuardianForm()"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Ajouter</button>
+            </div>
+            <div class="panel-body">
+              <div class="contact-list" *ngIf="item.guardians.length">
+                <div class="contact-row" *ngFor="let guardian of item.guardians; let i = index; trackBy: trackByGuardianId">
+                  <span [class]="'avatar ' + avatarClass(i)">{{ guardianInitials(guardian) }}</span>
+                  <div class="contact-copy">
+                    <div class="contact-name">
+                      <strong>{{ guardian.name }}</strong>
+                      <span class="contact-badge" *ngIf="guardian.is_primary_contact">Principal</span>
+                      <span class="contact-badge" *ngIf="guardian.is_legal_guardian && !guardian.is_primary_contact">Légal</span>
+                    </div>
+                    <span>{{ guardian.relationship || 'Responsable' }}<ng-container *ngIf="guardian.is_legal_guardian"> · responsable légal</ng-container></span>
+                    <div class="contact-links">
+                      <a *ngIf="guardian.phone" [href]="'tel:' + guardian.phone"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg>{{ guardian.phone }}</a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p class="empty-note" *ngIf="!item.guardians.length">Aucun contact n’a encore été ajouté.</p>
+            </div>
+          </section>
+
+          <section class="panel" id="security">
+            <div class="panel-head">
+              <div><p class="eyebrow">Sécurité</p><h2>Personnes autorisées</h2></div>
+              <button class="link-btn" type="button" *ngIf="context?.can_manage" (click)="openAuthForm()"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>Gérer</button>
+            </div>
+            <div class="panel-body">
+              <div class="auth-list" *ngIf="authorizations.length">
+                <div class="auth-row" *ngFor="let authorization of authorizations; let i = index; trackBy: trackByAuthorizationId">
+                  <span [class]="'avatar ' + avatarClass(i)">{{ authorizationInitials(authorization) }}</span>
+                  <div class="auth-copy">
+                    <strong>{{ authorization.name }}</strong>
+                    <span>{{ authorization.relationship || 'Personne autorisée' }}<ng-container *ngIf="authorization.phone"> · {{ authorization.phone }}</ng-container></span>
+                    <small>{{ validUntilLabel(authorization) }}</small>
+                  </div>
+                  <div class="auth-side">
+                    <span [class]="'status-pill ' + authorizationStatusClass(authorization)">{{ authorizationStatusLabel(authorization) }}</span>
+                    <button class="revoke-btn" type="button" *ngIf="context?.can_manage && authorization.status === 'ACTIVE'" (click)="openRevoke(authorization)">Révoquer</button>
+                  </div>
+                </div>
+              </div>
+              <p class="empty-note" *ngIf="!authorizations.length">Aucune personne autorisée n’est enregistrée.</p>
+              <p class="safety-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>Vérifiez une pièce d’identité avant chaque remise.</p>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel" id="attendance">
+          <div class="panel-head">
+            <div><p class="eyebrow">Suivi</p><h2>Présences &amp; remises</h2><p>Historique des remises enregistrées dans le dossier.</p></div>
+            <button class="link-btn" type="button" (click)="selectTab('security')">Voir les autorisations <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+          </div>
+          <div class="panel-body">
+            <div class="attendance-summary">
+              <div class="att-stat"><span>Remises ce mois</span><strong>{{ handoffsThisMonth }}</strong><small class="up">Journal de sécurité</small></div>
+              <div class="att-stat"><span>Autorisations actives</span><strong>{{ validAuthorizations.length }}</strong><small>sur {{ authorizations.length }} enregistrée(s)</small></div>
+              <div class="att-stat"><span>Dernière remise</span><strong>{{ lastHandoffLabel }}</strong><small>{{ lastHandoff ? lastHandoff.picked_up_by_name : 'Aucune remise' }}</small></div>
+            </div>
+            <div class="presence-list" *ngIf="handoffs.length; else noHandoffs">
+              <div class="presence-head"><span>Date</span><span>Séance / remise</span><span>Arrivée</span><span>Départ</span><span>Remis à</span><span>Statut</span></div>
+              <div class="presence-row" *ngFor="let handoff of handoffs.slice(0, 4); trackBy: trackByHandoffId">
+                <div class="presence-date"><strong>{{ handoff.handed_off_at | date: 'EEE d MMM' }}</strong><span>{{ handoff.handed_off_at | date: 'yyyy' }}</span></div>
+                <div class="presence-session"><strong>Remise de l’enfant</strong><small>{{ handoff.authorization_name || className }}</small></div>
+                <span class="presence-time">—</span>
+                <span class="presence-time">{{ handoff.handed_off_at | date: 'HH:mm' }}</span>
+                <span class="presence-pickup">{{ handoff.picked_up_by_name }}</span>
+                <span class="presence-status"><span class="status-pill present">Remis</span></span>
+              </div>
+            </div>
+            <ng-template #noHandoffs>
+              <p class="empty-note">Aucune remise n’a encore été enregistrée pour cet enfant. Le pointage des présences sera disponible prochainement.</p>
+            </ng-template>
+          </div>
+        </section>
+
+        <section class="panel" id="documents">
+          <div class="panel-head">
+            <div><p class="eyebrow">Conformité</p><h2>Documents &amp; autorisations</h2><p>Pièces du dossier et suivi des validations.</p></div>
+            <button class="link-btn" type="button" *ngIf="context?.can_manage" (click)="uploadDocument()"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Téléverser</button>
+          </div>
+          <div class="panel-body">
+            <div class="doc-list">
+              <div [class]="'doc-row' + (row.missing ? ' missing' : '')" *ngFor="let row of documentRows; trackBy: trackByIndex">
+                <span class="doc-icon"><svg class="icon" aria-hidden="true"><use [attr.href]="'#' + row.icon"></use></svg></span>
+                <div class="doc-copy"><strong>{{ row.title }}</strong><span>{{ row.detail }}</span></div>
+                <span [class]="'status-pill ' + row.tone">{{ row.status }}</span>
+                <button class="row-action" type="button" [attr.aria-label]="row.action === 'auth' ? 'Gérer les autorisations' : 'Ajouter le document'" (click)="row.action === 'auth' ? openAuthForm() : uploadDocument()"><svg class="icon" style="width: 11px; height: 11px" aria-hidden="true"><use [attr.href]="'#' + (row.action === 'auth' ? 'i-arrow' : 'i-plus')"></use></svg></button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="child-rail">
+        <section class="panel today-card">
+          <div class="panel-head">
+            <div><p class="eyebrow">Aujourd’hui</p><h2>{{ todayLabel }}</h2></div>
+            <span class="today-status"><i></i>{{ todayStatusLabel }}</span>
+          </div>
+          <div class="today-body">
+            <div class="today-meta"><span><strong>{{ todayTimeLabel }}</strong> {{ isPresentToday ? 'remise' : 'dernière activité' }}</span><span><strong>{{ className }}</strong></span></div>
+            <div class="today-timeline">
+              <div class="today-step" [class.done]="isPresentToday"><i></i><span><strong>{{ todayTimeLabel }}</strong> {{ isPresentToday ? 'Remise enregistrée' : 'Aucune remise aujourd’hui' }}</span></div>
+              <div class="today-step" [class.done]="guardianCount > 0"><i></i><span><strong>{{ guardianCount }}</strong> responsable(s) joignable(s)</span></div>
+              <div class="today-step" [class.done]="validAuthorizations.length > 0"><i></i><span><strong>{{ validAuthorizations.length }}</strong> autorisation(s) active(s)</span></div>
+            </div>
+            <div class="today-code-box"><span>Code de remise</span><strong class="today-code">{{ pickupCode }}</strong></div>
+            <button class="btn-white" type="button" *ngIf="context?.can_manage" (click)="openPickupModal()"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>Confirmer la remise</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">À suivre</p><h2>Alertes du dossier</h2></div>
+            <span class="tab-badge warn">{{ alerts.length }}</span>
+          </div>
+          <div class="security-list">
+            <div [class]="'security-item ' + alert.tone" *ngFor="let alert of alerts; trackBy: trackByIndex">
+              <span class="security-icon"><svg class="icon" aria-hidden="true"><use [attr.href]="'#' + alert.icon"></use></svg></span>
+              <div class="security-copy"><strong>{{ alert.title }}</strong><span>{{ alert.detail }}</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel note-card" id="notes">
+          <div class="panel-head">
+            <div><p class="eyebrow">Suivi pastoral</p><h2>Notes de l’équipe</h2></div>
+            <button class="link-btn" type="button" (click)="addNote()"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Ajouter</button>
+          </div>
+          <div class="note-body">
+            <p class="note-text">Dossier de {{ fullName }} suivi par l’équipe ECODIM. Dernière mise à jour le {{ item.updated_at | date: 'dd/MM/yyyy' }}.</p>
+            <div class="note-meta"><span>Équipe ECODIM · {{ item.updated_at | date: 'dd/MM/yyyy' }}</span><span class="note-private"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>Équipe ECODIM</span></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">Classe</p><h2>{{ className }}</h2></div>
+            <a class="link-btn" routerLink="/ecodim">Voir <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+          </div>
+          <div class="class-mini">
+            <span class="class-dot purple"></span>
+            <div class="class-mini-copy"><strong>{{ classMeta }}</strong><span>{{ currentClass?.active_children_count || 0 }} enfants · équipe ECODIM</span></div>
+            <div class="avatar-stack" *ngIf="primaryGuardian"><span class="avatar green">{{ initials }}</span></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="page-footer">
+      <span><svg class="icon" aria-hidden="true"><use href="#i-check-circle"></use></svg>Dernière synchronisation à l’instant</span>
+      <span>ECODIM · Dossier enfant</span>
+    </footer>
+  </ng-container>
+
+  <div class="modal-backdrop" *ngIf="showEditForm && context?.can_manage" (click)="closeModals()" tabindex="-1" (keydown.escape)="closeModals()">
+    <section class="modal-card form-modal" role="dialog" aria-modal="true" aria-labelledby="edit-child-title" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div><h2 id="edit-child-title">Modifier l’enfant</h2><p>Mettre à jour les informations du dossier.</p></div>
+        <button class="modal-close" type="button" aria-label="Fermer" (click)="closeModals()"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body">
+        <form class="form-grid" (ngSubmit)="saveChild()">
+          <label class="modal-field"><span>Prénom *</span><input name="firstName" [(ngModel)]="editForm.first_name" required maxlength="150" /></label>
+          <label class="modal-field"><span>Nom *</span><input name="lastName" [(ngModel)]="editForm.last_name" required maxlength="150" /></label>
+          <label class="modal-field"><span>Date de naissance</span><input name="dateOfBirth" [(ngModel)]="editForm.date_of_birth" type="date" /></label>
+          <label class="modal-field"><span>Genre</span><select name="gender" [(ngModel)]="editForm.gender"><option value="">Non renseigné</option><option value="F">Féminin</option><option value="M">Masculin</option></select></label>
+          <label class="modal-field"><span>Statut</span><select name="status" [(ngModel)]="editForm.status"><option value="ACTIVE">Actif</option><option value="INACTIVE">Inactif</option><option value="ARCHIVED">Archivé</option></select></label>
+          <label class="modal-field"><span>Profil membre</span><select name="member" [(ngModel)]="editForm.member"><option value="">Aucun membre lié</option><option *ngFor="let member of members" [value]="member.id">{{ member.first_name }} {{ member.last_name }}</option></select></label>
+          <label class="modal-field"><span>Famille</span><select name="family" [(ngModel)]="editForm.family"><option value="">Aucune famille liée</option><option *ngFor="let family of families" [value]="family.id">{{ family.name }}</option></select></label>
+          <div class="form-actions"><button class="btn btn-secondary" type="button" (click)="closeModals()">Annuler</button><button class="btn btn-primary" type="submit" [disabled]="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button></div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="showClassForm && context?.can_manage" (click)="closeModals()" tabindex="-1" (keydown.escape)="closeModals()">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="class-child-title" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div><h2 id="class-child-title">Changer la classe</h2><p>Affecter {{ fullName }} à un groupe ECODIM.</p></div>
+        <button class="modal-close" type="button" aria-label="Fermer" (click)="closeModals()"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body">
+        <label class="modal-field"><span>Classe</span><select aria-label="Choisir une classe" [(ngModel)]="selectedClassId"><option value="">Choisir une classe</option><option *ngFor="let group of classes" [value]="group.id">{{ group.name }} · {{ group.level || 'Tous âges' }}</option></select></label>
+        <div class="modal-actions"><button class="btn btn-secondary" type="button" (click)="closeModals()">Annuler</button><button class="btn btn-primary" type="button" [disabled]="!selectedClassId || saving" (click)="saveClass()">{{ saving ? 'Enregistrement…' : 'Affecter' }}</button></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="showGuardianForm && context?.can_manage" (click)="closeModals()" tabindex="-1" (keydown.escape)="closeModals()">
+    <section class="modal-card form-modal" role="dialog" aria-modal="true" aria-labelledby="guardian-title" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div><h2 id="guardian-title">Ajouter un contact</h2><p>Ajouter un responsable au dossier.</p></div>
+        <button class="modal-close" type="button" aria-label="Fermer" (click)="closeModals()"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body">
+        <form class="form-grid" (ngSubmit)="submitGuardian()">
+          <label class="modal-field"><span>Nom complet *</span><input name="guardianName" [(ngModel)]="guardianForm.name" required maxlength="200" /></label>
+          <label class="modal-field"><span>Téléphone</span><input name="guardianPhone" [(ngModel)]="guardianForm.phone" maxlength="30" /></label>
+          <label class="modal-field"><span>Lien avec l’enfant</span><input name="guardianRelationship" [(ngModel)]="guardianForm.relationship" maxlength="80" /></label>
+          <label class="modal-field"><span>Membre de l’église (facultatif)</span><select name="guardianMember" [(ngModel)]="guardianForm.member"><option value="">Aucun rattachement</option><option *ngFor="let member of members" [value]="member.id">{{ member.first_name }} {{ member.last_name }}</option></select></label>
+          <label class="checkbox-field"><input name="guardianLegal" [(ngModel)]="guardianForm.is_legal_guardian" type="checkbox" /> Responsable légal</label>
+          <label class="checkbox-field"><input name="guardianPrimary" [(ngModel)]="guardianForm.is_primary_contact" type="checkbox" /> Contact principal</label>
+          <div class="form-actions"><button class="btn btn-secondary" type="button" (click)="closeModals()">Annuler</button><button class="btn btn-primary" type="submit" [disabled]="saving">{{ saving ? 'Enregistrement…' : 'Ajouter le responsable' }}</button></div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="showAuthForm && context?.can_manage" (click)="closeModals()" tabindex="-1" (keydown.escape)="closeModals()">
+    <section class="modal-card form-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div><h2 id="auth-title">Autoriser une personne</h2><p>Ajouter une autorisation de récupération.</p></div>
+        <button class="modal-close" type="button" aria-label="Fermer" (click)="closeModals()"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body">
+        <form class="form-grid" (ngSubmit)="submitAuthorization()">
+          <label class="modal-field"><span>Nom complet *</span><input name="authName" [(ngModel)]="authForm.name" required maxlength="200" /></label>
+          <label class="modal-field"><span>Téléphone</span><input name="authPhone" [(ngModel)]="authForm.phone" maxlength="30" /></label>
+          <label class="modal-field"><span>Lien avec l’enfant</span><input name="authRelationship" [(ngModel)]="authForm.relationship" maxlength="80" placeholder="Parent, tuteur…" /></label>
+          <label class="modal-field"><span>Membre de l’église (facultatif)</span><select name="authMember" [(ngModel)]="authForm.member"><option value="">Aucun rattachement</option><option *ngFor="let member of members" [value]="member.id">{{ member.first_name }} {{ member.last_name }}</option></select></label>
+          <label class="modal-field"><span>Autorisation valable jusqu’au</span><input name="authExpiry" [(ngModel)]="authForm.valid_until" type="date" /></label>
+          <div class="form-actions"><button class="btn btn-secondary" type="button" (click)="closeModals()">Annuler</button><button class="btn btn-primary" type="submit" [disabled]="saving">{{ saving ? 'Enregistrement…' : 'Ajouter la personne' }}</button></div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="showPickupModal && context?.can_manage" (click)="closeModals()" tabindex="-1" (keydown.escape)="closeModals()">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pickup-title" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div><h2 id="pickup-title">Confirmer la remise</h2><p>{{ fullName }} · {{ child?.reference }} · Code {{ pickupCode }}</p></div>
+        <button class="modal-close" type="button" aria-label="Fermer" (click)="closeModals()"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body">
+        <div class="pickup-summary">
+          <span class="avatar green">{{ initials }}</span>
+          <div class="pickup-summary-copy"><strong>{{ fullName }}</strong><span>{{ className }} · {{ ageLabel }}</span></div>
+          <span class="pickup-code-inline">{{ pickupCode }}</span>
+        </div>
+
+        <span class="modal-section-label">Personne qui récupère l’enfant</span>
+        <ng-container *ngIf="authorizations.length; else noAuthorization">
+          <label class="auth-choice" *ngFor="let authorization of authorizations; trackBy: trackByAuthorizationId" [class.selected]="selectedAuthorizationId === authorization.id" [class.disabled]="!isAuthorizationValid(authorization)">
+            <input type="radio" name="pickupPerson" [value]="authorization.id" [checked]="selectedAuthorizationId === authorization.id" [disabled]="!isAuthorizationValid(authorization)" (change)="selectedAuthorizationId = authorization.id" />
+            <span [class]="'avatar ' + avatarClass(0)">{{ authorizationInitials(authorization) }}</span>
+            <span class="auth-choice-copy"><strong>{{ authorization.name }}</strong><span>{{ authorization.relationship || 'Personne autorisée' }}</span></span>
+            <span [class]="'status-pill ' + authorizationStatusClass(authorization)">{{ authorizationStatusLabel(authorization) }}</span>
+          </label>
+        </ng-container>
+        <ng-template #noAuthorization>
+          <p class="pickup-empty">Aucune autorisation de récupération active. Ajoutez une personne autorisée avant de confirmer une remise.</p>
+        </ng-template>
+
+        <span class="modal-section-label" style="margin-top: 10px">Note de vérification (optionnel)</span>
+        <textarea class="modal-note" [(ngModel)]="handoffNote" placeholder="Ex. pièce d’identité vérifiée, heure de départ…"></textarea>
+
+        <div class="modal-actions">
+          <button class="btn btn-secondary" type="button" (click)="closeModals()">Annuler</button>
+          <button class="btn btn-primary" type="button" [disabled]="!selectedAuthorizationId || saving" (click)="confirmPickup()">{{ saving ? 'Enregistrement…' : 'Valider la remise' }}</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="pendingRevokeId" (click)="pendingRevokeId = ''" tabindex="-1" (keydown.escape)="pendingRevokeId = ''">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="revoke-title" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div><h2 id="revoke-title">Révoquer l’autorisation ?</h2><p>Cette action est définitive.</p></div>
+        <button class="modal-close" type="button" aria-label="Fermer" (click)="pendingRevokeId = ''"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body">
+        <p class="empty-note">La personne ne pourra plus récupérer l’enfant avec cette autorisation.</p>
+        <div class="modal-actions"><button class="btn btn-secondary" type="button" (click)="pendingRevokeId = ''">Annuler</button><button class="btn btn-primary" type="button" [disabled]="saving" (click)="confirmRevoke()">{{ saving ? 'Enregistrement…' : 'Confirmer la révocation' }}</button></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" [class.show]="toastVisible" [class.error]="toastKind === 'error'" role="status" aria-live="polite">{{ toastMessage }}</div>
+</main>

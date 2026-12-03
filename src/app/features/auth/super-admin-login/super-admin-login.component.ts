@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { finalize, switchMap } from 'rxjs';
+import { finalize, of, switchMap } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
@@ -22,6 +22,7 @@ import { AuthService } from '../../../core/services/auth.service';
         <h1>Accès Super Administrateur</h1>
         <p class="subtitle">Espace réservé à l'administration de la plateforme SaaS.</p>
         <p class="error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p>
+        <p class="info" *ngIf="infoMessage" role="status">{{ infoMessage }}</p>
         <form [formGroup]="form" (ngSubmit)="submit()">
           <label>
             <span>Nom d'utilisateur</span>
@@ -33,6 +34,19 @@ import { AuthService } from '../../../core/services/auth.service';
           </label>
           <button type="submit" [disabled]="form.invalid || loading">
             {{ loading ? 'Connexion...' : 'Accéder à la console' }}
+          </button>
+        </form>
+        <form *ngIf="canChangePassword" [formGroup]="passwordChangeForm" (ngSubmit)="changePassword()">
+          <label>
+            <span>Nouveau mot de passe</span>
+            <input formControlName="newPassword" type="password" autocomplete="new-password" />
+          </label>
+          <label>
+            <span>Confirmer le nouveau mot de passe</span>
+            <input formControlName="passwordConfirmation" type="password" autocomplete="new-password" />
+          </label>
+          <button type="submit" [disabled]="passwordChangeForm.invalid || loading">
+            {{ loading ? 'Modification...' : 'Modifier le mot de passe' }}
           </button>
         </form>
         <p class="back-link"><a routerLink="/login">← Retour à la connexion standard</a></p>
@@ -69,6 +83,7 @@ import { AuthService } from '../../../core/services/auth.service';
     button { height: 48px; border: none; border-radius: 8px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff; font-weight: 700; font-size: .95rem; cursor: pointer; transition: opacity .15s; }
     button:disabled { opacity: 0.6; cursor: wait; }
     .error { margin: 0 0 16px; color: #ef4444; font-size: .85rem; padding: 10px 12px; background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3); border-radius: 8px; }
+    .info { margin: 0 0 16px; color: #86efac; font-size: .85rem; padding: 10px 12px; background: rgba(34,197,94,.1); border: 1px solid rgba(34,197,94,.3); border-radius: 8px; }
     .back-link { margin-top: 24px; text-align: center; font-size: .85rem; }
     .back-link a { color: #3b82f6; text-decoration: none; }
     .back-link a:hover { text-decoration: underline; }
@@ -79,8 +94,14 @@ export class SuperAdminLoginComponent {
     username: ['', Validators.required],
     password: ['', Validators.required],
   });
+  passwordChangeForm = this.fb.group({
+    newPassword: ['', [Validators.required, Validators.minLength(8)]],
+    passwordConfirmation: ['', Validators.required],
+  });
   loading = false;
   errorMessage = '';
+  infoMessage = '';
+  canChangePassword = false;
 
   constructor(private fb: FormBuilder, private authService: AuthService, private router: Router) {}
 
@@ -91,12 +112,17 @@ export class SuperAdminLoginComponent {
     }
     this.loading = true;
     this.errorMessage = '';
+    this.infoMessage = '';
     this.authService
       .login(this.form.value as { username: string; password: string })
-      .pipe(switchMap(() => this.authService.me()))
+      .pipe(switchMap((response) => response.confirmation_required ? of(null) : this.authService.me()))
       .pipe(finalize(() => (this.loading = false)))
       .subscribe({
         next: (user) => {
+          if (!user) {
+            this.router.navigateByUrl('/confirm-super-admin-login');
+            return;
+          }
           if (user.is_superuser) {
             this.router.navigateByUrl('/admin');
           } else {
@@ -104,7 +130,43 @@ export class SuperAdminLoginComponent {
             this.errorMessage = 'Ce compte n\'est pas un compte Super Administrateur.';
           }
         },
-        error: (error) => (this.errorMessage = error.error?.detail ?? 'Identifiants invalides.'),
+        error: (error) => {
+          this.errorMessage = error.error?.detail ?? 'Identifiants invalides.';
+          this.canChangePassword = error.status === 423;
+        },
       });
+  }
+
+  changePassword(): void {
+    if (this.form.invalid || this.passwordChangeForm.invalid) {
+      this.form.markAllAsTouched();
+      this.passwordChangeForm.markAllAsTouched();
+      return;
+    }
+
+    const newPassword = this.passwordChangeForm.controls.newPassword.value ?? '';
+    const passwordConfirmation = this.passwordChangeForm.controls.passwordConfirmation.value ?? '';
+    this.loading = true;
+    this.errorMessage = '';
+    this.authService.changeSuperAdminPassword({
+      username: this.form.controls.username.value ?? '',
+      current_password: this.form.controls.password.value ?? '',
+      new_password: newPassword,
+      password_confirmation: passwordConfirmation,
+    }).pipe(finalize(() => (this.loading = false))).subscribe({
+      next: (response) => {
+        this.canChangePassword = false;
+        this.infoMessage = response.detail;
+        this.form.controls.password.setValue(newPassword);
+        this.passwordChangeForm.reset();
+      },
+      error: (error) => {
+        const passwordError = error.error?.new_password;
+        this.errorMessage = error.error?.detail
+          ?? (Array.isArray(passwordError) ? passwordError[0] : passwordError)
+          ?? error.error?.password_confirmation
+          ?? 'Impossible de modifier le mot de passe.';
+      },
+    });
   }
 }

@@ -1,0 +1,170 @@
+<main class="communication-page">
+  <header class="communication-heading">
+    <div>
+      <p class="communication-eyebrow">Vie d’église</p>
+      <h1>Communication</h1>
+      <p>Retrouvez les annonces de vos églises et partagez les informations importantes.</p>
+    </div>
+    <div class="communication-heading-actions">
+      <button type="button" class="communication-button secondary" (click)="load()" [disabled]="loading">
+        Actualiser
+      </button>
+      <button *ngIf="canCreate" type="button" class="communication-button primary" (click)="openCreate()">
+        Nouvelle annonce
+      </button>
+    </div>
+  </header>
+
+  <p *ngIf="errorMessage" class="communication-feedback error" role="alert">{{ errorMessage }}</p>
+  <p *ngIf="successMessage" class="communication-feedback success" role="status">{{ successMessage }}</p>
+
+  <section class="communication-summary" aria-label="Résumé des annonces">
+    <article>
+      <span class="summary-icon">↗</span>
+      <div><strong>{{ publishedCount }}</strong><span>Publiées</span></div>
+    </article>
+    <article>
+      <span class="summary-icon draft">◷</span>
+      <div><strong>{{ draftCount }}</strong><span>Brouillons</span></div>
+    </article>
+    <article>
+      <span class="summary-icon church">⌂</span>
+      <div><strong>{{ churchOptions.length }}</strong><span>Églises concernées</span></div>
+    </article>
+  </section>
+
+  <section class="communication-feed" aria-labelledby="communication-feed-title">
+    <div class="communication-feed-heading">
+      <div>
+        <h2 id="communication-feed-title">Fil des annonces</h2>
+        <p>{{ visibleAnnouncements.length }} annonce(s) affichée(s)</p>
+      </div>
+      <div class="communication-tools">
+        <label>
+          <span class="visually-hidden">Rechercher une annonce</span>
+          <input type="search" [(ngModel)]="search" placeholder="Rechercher…" />
+        </label>
+        <label *ngIf="churchOptions.length">
+          <span class="visually-hidden">Filtrer par église</span>
+          <select [(ngModel)]="churchFilter">
+            <option value="">Toutes les églises</option>
+            <option *ngFor="let church of churchOptions" [value]="church.id">{{ church.name }}</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <nav class="communication-filters" aria-label="Filtrer les annonces par statut">
+      <button type="button" [class.active]="filter === 'ALL'" (click)="filter = 'ALL'">
+        Toutes <span>{{ countFor('ALL') }}</span>
+      </button>
+      <button type="button" [class.active]="filter === 'PUBLISHED'" (click)="filter = 'PUBLISHED'">
+        Publiées <span>{{ countFor('PUBLISHED') }}</span>
+      </button>
+      <button type="button" [class.active]="filter === 'DRAFT'" (click)="filter = 'DRAFT'">
+        Brouillons <span>{{ countFor('DRAFT') }}</span>
+      </button>
+      <button type="button" [class.active]="filter === 'ARCHIVED'" (click)="filter = 'ARCHIVED'">
+        Archivées <span>{{ countFor('ARCHIVED') }}</span>
+      </button>
+    </nav>
+
+    <p *ngIf="loading" class="communication-empty" role="status">Chargement des annonces…</p>
+    <div *ngIf="!loading && visibleAnnouncements.length" class="communication-list">
+      <article class="communication-card" *ngFor="let announcement of visibleAnnouncements">
+        <div class="communication-card-top">
+          <div class="communication-labels">
+            <span class="communication-category">{{ announcement.category || 'Annonce' }}</span>
+            <span class="communication-status" [attr.data-status]="announcement.status">
+              {{ statusLabel(announcement.status) }}
+            </span>
+          </div>
+          <time [attr.datetime]="announcement.updated_at">{{ formatDate(announcement.updated_at) }}</time>
+        </div>
+        <h3>{{ announcement.title }}</h3>
+        <p class="communication-body">{{ announcement.body }}</p>
+        <footer>
+          <span class="communication-audience">{{ announcement.church_name || 'Église' }}</span>
+          <span *ngIf="announcement.author_name">Par {{ announcement.author_name }}</span>
+          <div class="communication-actions" *ngIf="canManage(announcement)">
+            <button type="button" (click)="openEdit(announcement)">Modifier</button>
+            <button
+              *ngIf="announcement.status === 'DRAFT' || announcement.status === 'ARCHIVED'"
+              type="button"
+              (click)="changeStatus(announcement, 'PUBLISHED')"
+            >Publier</button>
+            <button
+              *ngIf="announcement.status === 'PUBLISHED'"
+              type="button"
+              (click)="changeStatus(announcement, 'ARCHIVED')"
+            >Archiver</button>
+            <button
+              *ngIf="announcement.status === 'DRAFT'"
+              class="danger"
+              type="button"
+              (click)="deleteDraft(announcement)"
+            >Supprimer</button>
+          </div>
+        </footer>
+      </article>
+    </div>
+    <p *ngIf="!loading && !visibleAnnouncements.length" class="communication-empty">
+      <strong>Aucune annonce à afficher</strong>
+      <span>Modifiez les filtres ou créez une nouvelle annonce.</span>
+    </p>
+  </section>
+</main>
+
+<div *ngIf="editorOpen" class="communication-overlay" (click)="closeEditor()">
+  <section
+    class="communication-editor"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="communication-editor-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header>
+      <div>
+        <p class="communication-eyebrow">{{ editingAnnouncement ? 'Modification' : 'Nouvelle communication' }}</p>
+        <h2 id="communication-editor-title">{{ editingAnnouncement ? 'Modifier l’annonce' : 'Créer une annonce' }}</h2>
+      </div>
+      <button type="button" class="communication-close" aria-label="Fermer" (click)="closeEditor()">×</button>
+    </header>
+    <form (ngSubmit)="save()">
+      <label class="communication-field">
+        <span>Titre <b>*</b></span>
+        <input name="title" [(ngModel)]="form.title" maxlength="200" required />
+      </label>
+      <label class="communication-field">
+        <span>Église <b>*</b></span>
+        <select name="church" [(ngModel)]="form.church_id" required>
+          <option value="" disabled>Choisir une église</option>
+          <option *ngFor="let church of context?.churches" [value]="church.church_id">{{ church.name }}</option>
+        </select>
+      </label>
+      <div class="communication-field-row">
+        <label class="communication-field">
+          <span>Catégorie</span>
+          <input name="category" [(ngModel)]="form.category" maxlength="40" />
+        </label>
+        <label class="communication-field">
+          <span>Statut</span>
+          <select name="status" [(ngModel)]="form.status">
+            <option *ngFor="let status of statuses" [value]="status.value">{{ status.value === 'DRAFT' ? 'Enregistrer en brouillon' : status.value === 'PUBLISHED' ? 'Publier maintenant' : 'Archiver' }}</option>
+          </select>
+        </label>
+      </div>
+      <label class="communication-field">
+        <span>Message <b>*</b></span>
+        <textarea name="body" [(ngModel)]="form.body" rows="7" required></textarea>
+      </label>
+      <p *ngIf="errorMessage" class="communication-feedback error" role="alert">{{ errorMessage }}</p>
+      <footer>
+        <button type="button" class="communication-button secondary" (click)="closeEditor()" [disabled]="saving">Annuler</button>
+        <button type="submit" class="communication-button primary" [disabled]="saving || !form.title.trim() || !form.body.trim() || !form.church_id">
+          {{ saving ? 'Enregistrement…' : 'Enregistrer' }}
+        </button>
+      </footer>
+    </form>
+  </section>
+</div>

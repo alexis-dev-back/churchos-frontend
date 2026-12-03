@@ -1,38 +1,76 @@
 <header class="topbar">
   <div class="topbar-left">
-    <button class="menu-button" aria-label="Ouvrir le menu" (click)="menuToggle.emit()">☰</button>
-    <div class="workspace-context">
-      <span class="workspace-eyebrow">Espace de gestion</span>
-      <strong class="workspace-name">{{ organizationName }}</strong>
-    </div>
-    <label class="search-box family-global-search" *ngIf="isFamilyPage || isMemberPage">
-      <span class="search-icon">⌕</span>
-      <input type="search" placeholder="Rechercher un membre, une famille, un événement..." aria-label="Recherche globale" />
-    </label>
+    <button class="menu-btn" type="button" aria-label="Ouvrir le menu" (click)="menuToggle.emit()">
+      <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
+    </button>
+    <nav class="breadcrumb" aria-label="Fil d'Ariane">
+      <ng-container *ngFor="let item of breadcrumb; let last = last">
+        <a *ngIf="item.link && !last" [routerLink]="item.link">{{ item.label }}</a>
+        <strong *ngIf="!item.link || last">{{ item.label }}</strong>
+        <span class="sep" *ngIf="!last">/</span>
+      </ng-container>
+    </nav>
   </div>
 
   <div class="topbar-right">
-    <div class="topbar-clock" aria-label="Date et heure">
-      <span class="clock-date">{{ todayLabel }}</span>
-      <span class="clock-time">{{ timeLabel }}</span>
-    </div>
-    <button class="btn-icon" type="button" aria-label="Notifications">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-8 12a2 2 0 0 0 4 0h-4Z"/></svg>
+    <label class="global-search">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+      <input
+        type="search"
+        [(ngModel)]="globalSearch"
+        [placeholder]="searchPlaceholder"
+        aria-label="Recherche globale" />
+    </label>
+
+    <button class="icon-btn" type="button" aria-label="Notifications" (click)="openNotifications()">
+      <svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+      <span class="dot"></span>
     </button>
+
+    <button class="icon-btn" type="button" aria-label="Centre d'aide" (click)="openHelp()">
+      <svg class="icon" aria-hidden="true"><use href="#i-help"></use></svg>
+    </button>
+
     <div class="profile-wrap">
-      <button class="user-chip" type="button" (click)="toggleProfile()" aria-label="Profil utilisateur">
-        <div class="avatar-mini">{{ user?.username?.slice(0, 2)?.toUpperCase() || 'U' }}</div>
-        <div class="profile-meta">
-          <span class="name">{{ user?.username || 'Compte utilisateur' }}</span>
-          <span class="role">{{ user?.email || 'Session active' }}</span>
+      <button
+        class="user-chip"
+        type="button"
+        (click)="toggleProfile()"
+        [attr.aria-expanded]="profileOpen"
+        aria-haspopup="menu"
+        aria-label="Profil utilisateur">
+        <span class="avatar">{{ userInitials }}</span>
+        <div class="meta">
+          <strong>{{ userDisplayName }}</strong>
+          <small>{{ roleLabel }}</small>
         </div>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
       </button>
 
-      <div class="dropdown-panel profile-panel" *ngIf="profileOpen" aria-label="Menu utilisateur">
-        <a *ngIf="user?.is_superuser" class="menu-option" routerLink="/admin" (click)="profileOpen = false">Administration de la plateforme</a>
-        <a *ngIf="isTenantAdmin" class="menu-option" routerLink="/admin/churches" (click)="profileOpen = false">Gérer les églises</a>
-        <a class="menu-option" routerLink="/profile" (click)="profileOpen = false">Mon profil</a>
-        <button class="menu-option danger" type="button" (click)="logout()">Déconnexion</button>
+      <div class="dropdown-panel profile-panel" *ngIf="profileOpen" role="menu" aria-label="Menu utilisateur">
+        <div class="profile-panel-head">
+          <span class="avatar">{{ userInitials }}</span>
+          <div>
+            <strong>{{ userDisplayName }}</strong>
+            <small>{{ user?.email || roleLabel }}</small>
+          </div>
+        </div>
+        <a *ngIf="user?.is_superuser" class="menu-option" routerLink="/admin" (click)="profileOpen = false">
+          <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+          Administration de la plateforme
+        </a>
+        <a *ngIf="isTenantAdmin" class="menu-option" routerLink="/admin/churches" (click)="profileOpen = false">
+          <svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg>
+          Gérer les églises
+        </a>
+        <a class="menu-option" routerLink="/profile" (click)="profileOpen = false">
+          <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+          Mon profil
+        </a>
+        <button class="menu-option danger" type="button" (click)="logout()">
+          <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+          Déconnexion
+        </button>
       </div>
     </div>
   </div>

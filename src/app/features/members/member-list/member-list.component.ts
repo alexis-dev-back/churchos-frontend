@@ -23,7 +23,7 @@ import { ConfigurationService } from '../../../core/services/configuration.servi
       <header class="directory-heading"><div class="directory-title"><span class="directory-title-icon" aria-hidden="true">♟</span><div><h1>Membres</h1><p>Gérez les membres de votre église, leurs informations et leur parcours spirituel.</p></div></div><div class="directory-actions"><button class="primary" type="button" (click)="openCreate()">＋ Ajouter un membre</button><button class="directory-more" type="button" aria-label="Actualiser la liste" (click)="reload()">···</button></div></header>
       <p *ngIf="errorMessage" class="notice error" role="alert">{{ errorMessage }}</p>
       <p *ngIf="successMessage" class="notice success" role="status">{{ successMessage }}</p>
-      <p *ngIf="invitationToken" class="token-box">Code d’invitation à 5 chiffres à transmettre au membre : <code>{{ invitationToken }}</code></p>
+      <p *ngIf="invitationToken" class="token-box">Jeton d’invitation à transmettre au membre : <code>{{ invitationToken }}</code></p>
 
       <div class="summary-strip">
         <article class="summary-tile"><span class="summary-mark blue">♟</span><div><strong>{{ members.length }}</strong><span>Total des membres</span><small>Profils enregistrés</small></div></article>
@@ -42,7 +42,7 @@ import { ConfigurationService } from '../../../core/services/configuration.servi
           <label>Genre<select formControlName="gender"><option value="">Non renseigné</option><option value="M">Homme</option><option value="F">Femme</option></select></label>
           <label>Date de naissance<input type="date" formControlName="date_of_birth" /></label>
           <label class="wide">Photo de profil<input type="file" accept="image/*" (change)="selectPhoto($event)" /><small>Recadrage carré automatique · JPEG, PNG ou WebP · 5 Mo maximum</small><img *ngIf="photoPreview" class="photo-preview" [src]="photoPreview" alt="Aperçu de la photo recadrée" /></label>
-          <label *ngIf="!churchSelectionFixed">Église *<select formControlName="church" (change)="filterCampuses()"><option value="">Sélectionner</option><option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option></select></label>
+          <p class="wide muted small">Le membre sera automatiquement rattaché à votre église.</p>
           <label>Campus (facultatif)<select formControlName="campus" (change)="rememberCampus()"><option value="">Aucun campus</option><option *ngFor="let campus of visibleCampuses" [value]="campus.campus_id">{{ campus.name }}</option></select></label>
           <label>Situation matrimoniale<select formControlName="marital_status"><option value="">Non renseignée</option><option value="single">Célibataire</option><option value="married">Marié(e)</option><option value="divorced">Divorcé(e)</option><option value="widowed">Veuf/Veuve</option></select></label>
           <label>Nationalité<input formControlName="nationality" /></label><label>Profession<input formControlName="profession" /></label><label>Niveau d’étude<input formControlName="education_level" /></label>
@@ -52,7 +52,7 @@ import { ConfigurationService } from '../../../core/services/configuration.servi
           <label *ngIf="editingId">Statut du membre<select formControlName="status"><option value="NEW">Nouveau membre</option><option value="ACTIVE">Membre actif</option><option value="INACTIVE">Membre inactif</option><option value="TRANSFERRED">Transféré</option><option value="DECEASED">Décédé</option><option value="PENDING">Invitation en attente</option><option value="SUSPENDED">Accès suspendu</option><option value="ARCHIVED">Archivé</option></select></label>
           <label class="wide">Lieu d’habitation<textarea formControlName="address"></textarea></label>
         </div>
-        <div class="form-actions"><button class="primary" type="submit" [disabled]="form.invalid || saving || !churches.length">{{ saving ? 'Enregistrement…' : editingId ? 'Enregistrer les changements' : 'Créer le membre et générer une invitation' }}</button><button type="button" class="quiet" (click)="closeForm()">Annuler</button></div>
+        <div class="form-actions"><button class="primary" type="submit" [disabled]="form.invalid || saving">{{ saving ? 'Enregistrement…' : editingId ? 'Enregistrer les changements' : 'Créer le membre et générer une invitation' }}</button><button type="button" class="quiet" (click)="closeForm()">Annuler</button></div>
       </form></div>
 
       <div class="members-workspace"><section class="table-panel member-directory-table">
@@ -144,7 +144,6 @@ export class MemberListComponent implements OnInit {
   detailMember: Member | null = null;
   pendingAction: { type: 'suspend' | 'archive'; member: Member } | null = null;
   canManage = false;
-  churchSelectionFixed = false;
   defaultChurchId: string | null = null;
   statusFilter = 'ALL';
   churchFilter = 'ALL';
@@ -156,7 +155,7 @@ export class MemberListComponent implements OnInit {
   familiesAvailable = false;
   form = this.fb.group({
     first_name: ['', Validators.required], last_name: ['', Validators.required], email: ['', [Validators.required, Validators.email]],
-    phone: [''], gender: [''], date_of_birth: [''], church: ['', Validators.required], campus: [''], marital_status: [''], address: [''],
+    phone: [''], gender: [''], date_of_birth: [''], campus: [''], marital_status: [''], address: [''],
     nationality: [''], profession: [''], education_level: [''], baptism_status: ['UNKNOWN'], baptism_date: [''],
     emergency_contact_name: [''], emergency_contact_phone: [''], status: ['PENDING'],
   });
@@ -170,7 +169,6 @@ export class MemberListComponent implements OnInit {
     forkJoin({ members: this.memberService.getMembers(), context: this.tenantService.churchContext(), user: this.authService.me(), access: this.configurationService.getAccess() }).subscribe({
       next: ({ members, context, user, access }) => {
         this.members = members; this.selectedMember = members[0] ?? null; this.churches = context.churches; this.campuses = context.campuses; this.visibleCampuses = context.campuses;
-        this.churchSelectionFixed = context.church_selection_fixed;
         this.defaultChurchId = context.default_church_id;
         const role = user.organizations.find((item) => item.tenant_id === user.active_organization?.tenant_id)?.role;
         this.canManage = role === 'owner' || role === 'admin' || access.permission_codes.includes('members.update');
@@ -264,14 +262,6 @@ export class MemberListComponent implements OnInit {
   private keepSelectedMemberVisible(): void { if (!this.filteredMembers.some((member) => member.id === this.selectedMember?.id)) this.selectedMember = this.filteredMembers[0] ?? null; }
   openCreate(): void { this.resetForm(); this.applyPreferredSite(); this.formOpen = true; }
   closeForm(): void { this.formOpen = false; this.resetForm(); }
-  filterCampuses(): void {
-    const churchId = this.form.controls.church.value;
-    this.visibleCampuses = this.campuses.filter((item) => item.church === churchId || !churchId);
-    this.form.controls.campus.setValue('');
-    if (churchId) localStorage.setItem('churchos_preferred_church', churchId);
-    if (this.visibleCampuses.length === 1) this.form.controls.campus.setValue(this.visibleCampuses[0].campus_id);
-  }
-
   rememberCampus(): void { const campusId = this.form.controls.campus.value; if (campusId) localStorage.setItem('churchos_preferred_campus', campusId); }
   churchName(value: Member['church']): string { const id = typeof value === 'string' ? value : value?.church_id; return this.churches.find((church) => church.church_id === id)?.name ?? (typeof value === 'object' && value ? value.name ?? '—' : '—'); }
   campusName(value: Member['campus']): string { const id = typeof value === 'string' ? value : value?.campus_id; return this.campuses.find((campus) => campus.campus_id === id)?.name ?? (typeof value === 'object' && value ? value.name ?? '—' : '—'); }
@@ -367,7 +357,7 @@ export class MemberListComponent implements OnInit {
   edit(member: Member): void {
     this.openMenuId = null;
     this.editingId = member.id; this.formOpen = true;
-    this.form.patchValue({ ...member, church: this.relationId(member.church), campus: this.relationId(member.campus) });
+    this.form.patchValue({ ...member, campus: this.relationId(member.campus) });
     const churchId = this.relationId(member.church);
     this.visibleCampuses = this.campuses.filter((campus) => campus.church === churchId);
   }
@@ -384,7 +374,7 @@ export class MemberListComponent implements OnInit {
 
   invite(member: Member): void {
     this.openMenuId = null;
-    this.memberService.resendInvitation(member.id).subscribe({ next: (result) => { this.invitationToken = result.invitation_token; this.successMessage = 'Invitation régénérée. Transmettez le code à 5 chiffres au membre.'; }, error: (error) => this.errorMessage = this.describeError(error) });
+    this.memberService.resendInvitation(member.id).subscribe({     next: (result) => { this.invitationToken = result.invitation_token; this.successMessage = 'Invitation régénérée. Transmettez le jeton au membre.'; }, error: (error) => this.errorMessage = this.describeError(error) });
   }
 
   relationName(value: Member['church'] | Member['campus']): string { return typeof value === 'string' ? value : value?.name ?? '—'; }
@@ -393,15 +383,14 @@ export class MemberListComponent implements OnInit {
   trackById(_index: number, member: Member): string { return member.id; }
 
   reload(): void { this.memberService.getMembers().subscribe({ next: (items) => { this.members = items; this.selectedMember = items.find((member) => member.id === this.selectedMember?.id) ?? items[0] ?? null; }, error: (error) => this.errorMessage = this.describeError(error) }); }
-  private resetForm(): void { this.editingId = null; this.photoUpload = null; if (this.photoPreview) URL.revokeObjectURL(this.photoPreview); this.photoPreview = null; this.form.reset({ first_name: '', last_name: '', email: '', phone: '', gender: '', date_of_birth: '', church: '', campus: '', marital_status: '', address: '', nationality: '', profession: '', education_level: '', baptism_status: 'UNKNOWN', baptism_date: '', emergency_contact_name: '', emergency_contact_phone: '', status: 'PENDING' }); this.visibleCampuses = this.campuses; }
+  private resetForm(): void { this.editingId = null; this.photoUpload = null; if (this.photoPreview) URL.revokeObjectURL(this.photoPreview); this.photoPreview = null; this.form.reset({ first_name: '', last_name: '', email: '', phone: '', gender: '', date_of_birth: '', campus: '', marital_status: '', address: '', nationality: '', profession: '', education_level: '', baptism_status: 'UNKNOWN', baptism_date: '', emergency_contact_name: '', emergency_contact_phone: '', status: 'PENDING' }); this.visibleCampuses = this.campuses; }
   private applyPreferredSite(): void {
-    const storedChurchId = localStorage.getItem('churchos_preferred_church');
-    const defaultChurch = this.churches.find((item) => item.church_id === this.defaultChurchId);
-    const church = (this.churchSelectionFixed ? defaultChurch : null)
-      ?? this.churches.find((item) => item.church_id === storedChurchId)
+    const church = this.churches.find((item) => item.church_id === this.defaultChurchId)
       ?? (this.churches.length === 1 ? this.churches[0] : null);
-    if (!church) return;
-    this.form.controls.church.setValue(church.church_id);
+    if (!church) {
+      this.visibleCampuses = [];
+      return;
+    }
     this.visibleCampuses = this.campuses.filter((campus) => campus.church === church.church_id);
     const storedCampusId = localStorage.getItem('churchos_preferred_campus');
     const campus = this.visibleCampuses.find((item) => item.campus_id === storedCampusId) ?? (this.visibleCampuses.length === 1 ? this.visibleCampuses[0] : null);

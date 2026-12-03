@@ -10,7 +10,7 @@ import { AuthService } from '../../../core/services/auth.service';
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   template: `
     <section class="auth"><form [formGroup]="form" (ngSubmit)="submit()"><p class="eyebrow">CHURCHOS</p><h1>Créer un compte</h1><p class="intro">Après l’inscription, créez l’organisation à laquelle vous administrez l’accès.</p>
-      <label>Nom d’utilisateur<input formControlName="username" autocomplete="username" /></label><label>Email<input type="email" formControlName="email" autocomplete="email" /></label><label>Mot de passe<input type="password" formControlName="password" autocomplete="new-password" /></label>
+      <label>Nom d’utilisateur<input formControlName="username" autocomplete="username" /></label><label>Email<input type="email" formControlName="email" autocomplete="email" /></label><label>Mot de passe<input type="password" formControlName="password" autocomplete="new-password" /></label><label>Confirmer le mot de passe<input type="password" formControlName="password_confirmation" autocomplete="new-password" /></label>
       <p class="error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p><button type="submit" [disabled]="form.invalid || loading">{{ loading ? 'Création…' : 'Créer mon compte' }}</button><a routerLink="/login">J’ai déjà un compte</a>
     </form></section>
   `,
@@ -19,20 +19,33 @@ import { AuthService } from '../../../core/services/auth.service';
   `],
 })
 export class RegisterComponent {
-  form = this.fb.group({ username: ['', Validators.required], email: ['', [Validators.required, Validators.email]], password: ['', [Validators.required, Validators.minLength(8)]] });
+  form = this.fb.group({
+    username: ['', Validators.required],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(8)]],
+    password_confirmation: ['', [Validators.required, Validators.minLength(8)]],
+  });
   loading = false;
   errorMessage = '';
 
-  constructor(private fb: FormBuilder, private authService: AuthService, private router: Router) {}
+  constructor(private fb: FormBuilder, private authService: AuthService, private router: Router) {
+    this.form.addValidators(passwordMatchValidator);
+  }
 
   submit(): void {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.loading = true; this.errorMessage = '';
-    this.authService.register(this.form.getRawValue() as { username: string; email: string; password: string }).subscribe({
+    this.authService.register(this.form.getRawValue() as { username: string; email: string; password: string; password_confirmation: string }).subscribe({
       next: () => this.router.navigateByUrl('/admin/organizations'),
       error: (error: HttpErrorResponse) => { this.errorMessage = this.formatError(error); this.loading = false; },
     });
   }
 
   private formatError(error: HttpErrorResponse): string { const body = error.error as Record<string, unknown> | null; return body ? Object.entries(body).map(([field, value]) => `${field} : ${Array.isArray(value) ? value.join(', ') : value}`).join(' · ') : `Erreur API (${error.status}).`; }
+}
+
+function passwordMatchValidator(group: import('@angular/forms').AbstractControl): { [key: string]: boolean } | null {
+  const password = group.get('password')?.value;
+  const confirmation = group.get('password_confirmation')?.value;
+  return password === confirmation ? null : { passwordMismatch: true };
 }

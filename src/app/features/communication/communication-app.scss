@@ -1,0 +1,445 @@
+.communication-page {
+  display: grid;
+  gap: 18px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px;
+  color: #20352d;
+}
+
+.communication-heading,
+.communication-feed-heading,
+.communication-card-top,
+.communication-card footer,
+.communication-heading-actions,
+.communication-tools,
+.communication-labels,
+.communication-actions,
+.communication-editor header,
+.communication-editor footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.communication-heading h1,
+.communication-editor h2 {
+  margin: 0;
+  color: #173c2e;
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.035em;
+}
+
+.communication-heading p:not(.communication-eyebrow) {
+  margin: 6px 0 0;
+  color: #718078;
+}
+
+.communication-eyebrow {
+  margin: 0 0 5px;
+  color: #378265;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.communication-button {
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid #dce7e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #315044;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.communication-button.primary {
+  border-color: #287b5b;
+  background: #287b5b;
+  color: #fff;
+}
+
+.communication-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.communication-feedback {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.communication-feedback.error {
+  background: #fff0ef;
+  color: #a23832;
+}
+
+.communication-feedback.success {
+  background: #edf8f1;
+  color: #246746;
+}
+
+.communication-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.communication-summary article,
+.communication-feed {
+  border: 1px solid #e3ebe6;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgb(23 60 46 / 4%);
+}
+
+.communication-summary article {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px;
+}
+
+.summary-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  background: #e8f4ed;
+  color: #287b5b;
+  font-size: 20px;
+}
+
+.summary-icon.draft {
+  background: #fff4e8;
+  color: #b86c20;
+}
+
+.summary-icon.church {
+  background: #edf3fa;
+  color: #3973a8;
+}
+
+.communication-summary article div {
+  display: grid;
+  gap: 2px;
+}
+
+.communication-summary strong {
+  color: #173c2e;
+  font-size: 21px;
+}
+
+.communication-summary article div span,
+.communication-feed-heading p {
+  color: #718078;
+  font-size: 13px;
+}
+
+.communication-feed {
+  overflow: hidden;
+}
+
+.communication-feed-heading {
+  padding: 17px 18px 12px;
+}
+
+.communication-feed-heading h2 {
+  margin: 0;
+  color: #173c2e;
+  font-size: 18px;
+}
+
+.communication-feed-heading p {
+  margin: 4px 0 0;
+}
+
+.communication-tools input,
+.communication-tools select,
+.communication-field input,
+.communication-field select,
+.communication-field textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #dce7e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #20352d;
+  font: inherit;
+}
+
+.communication-tools input {
+  width: min(230px, 36vw);
+}
+
+.communication-tools select {
+  width: auto;
+  max-width: 210px;
+}
+
+.communication-filters {
+  display: flex;
+  gap: 6px;
+  padding: 0 18px 12px;
+  border-bottom: 1px solid #edf1ee;
+}
+
+.communication-filters button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #718078;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.communication-filters button.active {
+  background: #e8f4ed;
+  color: #246746;
+  font-weight: 700;
+}
+
+.communication-filters span {
+  margin-left: 4px;
+  opacity: 0.75;
+}
+
+.communication-list {
+  display: grid;
+}
+
+.communication-card {
+  padding: 16px 18px;
+  border-bottom: 1px solid #edf1ee;
+}
+
+.communication-card:last-child {
+  border-bottom: 0;
+}
+
+.communication-card-top {
+  align-items: flex-start;
+}
+
+.communication-card-top time {
+  flex: 0 0 auto;
+  color: #89968f;
+  font-size: 12px;
+}
+
+.communication-category,
+.communication-status {
+  padding: 4px 8px;
+  border-radius: 99px;
+  background: #edf5f0;
+  color: #287b5b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.communication-status[data-status='DRAFT'] {
+  background: #fff4e8;
+  color: #a45b16;
+}
+
+.communication-status[data-status='ARCHIVED'] {
+  background: #f0f2f1;
+  color: #69756e;
+}
+
+.communication-card h3 {
+  margin: 10px 0 5px;
+  color: #20352d;
+  font-size: 17px;
+}
+
+.communication-body {
+  margin: 0;
+  color: #5e6f66;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.communication-card footer {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-top: 13px;
+  color: #89968f;
+  font-size: 12px;
+}
+
+.communication-audience {
+  color: #52665c;
+  font-weight: 700;
+}
+
+.communication-actions {
+  justify-content: flex-end;
+  flex: 1;
+}
+
+.communication-actions button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #287b5b;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.communication-actions button.danger {
+  color: #a23832;
+}
+
+.communication-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 34px 16px;
+  color: #718078;
+  text-align: center;
+}
+
+.communication-empty strong {
+  color: #315044;
+}
+
+.communication-overlay {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(17 39 29 / 48%);
+}
+
+.communication-editor {
+  display: flex;
+  width: min(540px, 100%);
+  height: 100%;
+  flex-direction: column;
+  overflow: auto;
+  padding: 22px;
+  background: #fff;
+  box-shadow: -12px 0 32px rgb(14 48 32 / 15%);
+}
+
+.communication-editor header {
+  margin-bottom: 20px;
+}
+
+.communication-editor h2 {
+  font-size: 22px;
+}
+
+.communication-close {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #dce7e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #52665c;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.communication-editor form {
+  display: grid;
+  gap: 15px;
+}
+
+.communication-field {
+  display: grid;
+  gap: 6px;
+  color: #52665c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.communication-field b {
+  color: #b3443d;
+}
+
+.communication-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.communication-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.communication-editor footer {
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid #edf1ee;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 700px) {
+  .communication-page {
+    padding: 16px;
+  }
+
+  .communication-heading,
+  .communication-feed-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .communication-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .communication-heading-actions,
+  .communication-tools {
+    width: 100%;
+  }
+
+  .communication-tools input,
+  .communication-tools select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .communication-tools label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .communication-filters {
+    overflow-x: auto;
+  }
+
+  .communication-filters button {
+    flex: 0 0 auto;
+  }
+
+  .communication-field-row {
+    grid-template-columns: 1fr;
+  }
+}

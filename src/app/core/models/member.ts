@@ -34,7 +34,7 @@ export interface MemberCreateRequest {
   phone?: string;
   gender?: string;
   date_of_birth?: string;
-  church: string;
+  church?: string;
   campus?: string | null;
   marital_status?: string;
   address?: string;

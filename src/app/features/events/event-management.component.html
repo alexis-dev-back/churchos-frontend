@@ -1,0 +1,877 @@
+<main class="page events-page">
+  <header class="page-header">
+    <div class="title-block">
+      <span class="title-icon"><svg class="icon"><use href="#i-calendar-plus"></use></svg></span>
+      <div>
+        <p class="eyebrow">Vie d’église</p>
+        <h1>Événements</h1>
+        <p class="subtitle">Planifiez les rencontres, pilotez les inscriptions et suivez les présences, église par église.</p>
+      </div>
+    </div>
+    <div class="head-actions">
+      <span class="date-chip"><svg class="icon"><use href="#i-calendar"></use></svg>{{ todayLabel }}</span>
+      <div class="view-switch" role="group" aria-label="Mode d’affichage">
+        <button type="button" [class.active]="!calendarView" [attr.aria-pressed]="!calendarView" (click)="setCalendarView(false)">
+          <svg class="icon"><use href="#i-list"></use></svg>Agenda
+        </button>
+        <button type="button" [class.active]="calendarView" [attr.aria-pressed]="calendarView" (click)="setCalendarView(true)">
+          <svg class="icon"><use href="#i-calendar"></use></svg>Calendrier
+        </button>
+      </div>
+      <button class="btn btn-secondary" type="button" (click)="focusDrafts()">
+        <svg class="icon"><use href="#i-file"></use></svg>Brouillons <span class="tab-badge">{{ tabCounts.DRAFT }}</span>
+      </button>
+      <button class="btn btn-primary" type="button" (click)="openComposer()">
+        <svg class="icon"><use href="#i-plus"></use></svg>Nouvel événement
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs events-tabs" aria-label="Sections d’événements">
+    <button *ngFor="let tab of eventTabs; trackBy: trackByTab" class="tab" type="button"
+      [class.active]="activeTab === tab.value" [attr.aria-selected]="activeTab === tab.value"
+      (click)="setActiveTab(tab.value)">
+      {{ tab.label }} <span class="tab-badge">{{ tabCount(tab.value) }}</span>
+    </button>
+  </nav>
+
+  <section class="hero events-hero" *ngIf="featuredEvent as featured; else noFeaturedHero">
+    <div class="hero-copy">
+      <div class="hero-kicker"><span class="pulse"></span>À la une · {{ featuredDateLabel }}</div>
+      <h2>{{ featured.title }}</h2>
+      <p>{{ featured.description || 'Une rencontre à préparer, à publier et à vivre ensemble.' }}</p>
+      <div class="hero-progress-wrap" *ngIf="featuredOccurrence as occurrence">
+        <div class="hero-progress">
+          <span [style.width.%]="featuredFillPercent" [class.full]="occurrence.capacity && occurrence.registration_count >= occurrence.capacity"
+            [class.warn]="occurrenceFillClass(occurrence) === 'warn'"></span>
+        </div>
+        <div class="hero-progress-labels">
+          <span><strong>{{ formatNumber(featuredRegistered) }}</strong> inscrit{{ featuredRegistered > 1 ? 's' : '' }}</span>
+          <span>{{ featuredRemainingLabel }}</span>
+        </div>
+      </div>
+      <div class="hero-meta" *ngIf="featuredOccurrence as occurrence">
+        <span><svg class="icon"><use href="#i-clock"></use></svg><strong>{{ occurrenceTimeRange(featured, occurrence) }}</strong></span>
+        <span><svg class="icon"><use href="#i-map-pin"></use></svg>{{ occurrenceLocation(featured, occurrence) }}</span>
+        <span><svg class="icon"><use href="#i-ticket"></use></svg>{{ registrationModeLabel(occurrence.registration_mode) }}</span>
+        <span *ngIf="occurrence.checkin_mode !== 'DISABLED'"><svg class="icon"><use href="#i-qr"></use></svg>{{ checkinModeLabel(occurrence.checkin_mode) }}</span>
+      </div>
+      <div class="hero-actions">
+        <button class="hero-cta" type="button" (click)="openDetails(featured)">Ouvrir le dossier <svg class="icon"><use href="#i-arrow"></use></svg></button>
+        <button class="hero-secondary" type="button" (click)="setCalendarView(true)"><svg class="icon"><use href="#i-calendar"></use></svg>Voir le calendrier</button>
+      </div>
+    </div>
+    <div class="hero-side" aria-label="Résumé de l’agenda">
+      <div class="hero-stat"><strong>{{ upcomingCount }}</strong><span>À venir</span></div>
+      <div class="hero-stat"><strong>{{ formatNumber(totalConfirmedRegistrations) }}</strong><span>Inscrits</span></div>
+      <div class="hero-stat"><strong>{{ todayEventsCount }}</strong><span>Aujourd’hui</span></div>
+    </div>
+  </section>
+
+  <ng-template #noFeaturedHero>
+    <section class="hero events-hero hero-empty">
+      <div class="hero-copy">
+        <div class="hero-kicker"><span class="pulse"></span>Prêt pour la suite</div>
+        <h2>Aucun événement publié à la une</h2>
+        <p>Créez une première fiche, ajoutez une séance et publiez-la pour ouvrir les inscriptions et le pointage.</p>
+        <div class="hero-actions">
+          <button class="hero-cta" type="button" (click)="openComposer()">Créer un événement <svg class="icon"><use href="#i-arrow"></use></svg></button>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="hero-stat"><strong>{{ upcomingCount }}</strong><span>À venir</span></div>
+        <div class="hero-stat"><strong>{{ formatNumber(totalConfirmedRegistrations) }}</strong><span>Inscrits</span></div>
+        <div class="hero-stat"><strong>{{ todayEventsCount }}</strong><span>Aujourd’hui</span></div>
+      </div>
+    </section>
+  </ng-template>
+
+  <section class="kpis events-kpis" aria-label="Indicateurs des événements">
+    <article class="kpi">
+      <span class="kpi-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+      <div class="kpi-copy">
+        <span class="kpi-label">Événements à venir</span>
+        <strong>{{ upcomingCount }}</strong>
+        <small>sur {{ totalEventsCount }} événement{{ totalEventsCount > 1 ? 's' : '' }} au total</small>
+      </div>
+      <span class="trend">{{ upcomingCount }} actif{{ upcomingCount > 1 ? 's' : '' }}</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-icon blue"><svg class="icon"><use href="#i-ticket"></use></svg></span>
+      <div class="kpi-copy">
+        <span class="kpi-label">Inscriptions confirmées</span>
+        <strong>{{ formatNumber(totalConfirmedRegistrations) }}</strong>
+        <small>sur les événements actifs</small>
+      </div>
+      <span class="trend">{{ activeEvents.length }} série{{ activeEvents.length > 1 ? 's' : '' }}</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-icon orange"><svg class="icon"><use href="#i-users"></use></svg></span>
+      <div class="kpi-copy">
+        <span class="kpi-label">Taux de remplissage</span>
+        <strong>{{ fillRateLabel }}</strong>
+        <small>capacité des prochaines séances</small>
+      </div>
+      <span class="trend">{{ fillRate >= 80 ? 'Bon rythme' : fillRate ? 'À suivre' : 'À configurer' }}</span>
+    </article>
+    <article class="kpi">
+      <span class="kpi-icon purple"><svg class="icon"><use href="#i-qr"></use></svg></span>
+      <div class="kpi-copy">
+        <span class="kpi-label">Présences pointées</span>
+        <strong>{{ formatNumber(totalAttendance) }}</strong>
+        <small>sur les événements actifs</small>
+      </div>
+      <span class="trend">{{ attendanceRateLabel }}</span>
+    </article>
+  </section>
+
+  <p class="events-alert" *ngIf="errorMessage && !eventId && !showCreate" role="alert">
+    <svg class="icon"><use href="#i-alert"></use></svg>{{ errorMessage }}
+  </p>
+
+  <div class="events-grid">
+    <div class="events-main">
+      <section class="panel agenda-panel" id="agendaPanel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">{{ agendaEyebrow }}</p>
+            <h2>{{ agendaTitle }}</h2>
+            <p class="feed-meta">
+              <strong>{{ visibleEvents.length }} événement{{ visibleEvents.length > 1 ? 's' : '' }}</strong>
+              <span class="feed-separator"></span>
+              <span>{{ feedMetaStatus }}</span>
+            </p>
+          </div>
+          <div class="panel-head-actions">
+            <label class="mini-search agenda-search">
+              <svg class="icon"><use href="#i-search"></use></svg>
+              <input type="search" [(ngModel)]="search" [ngModelOptions]="{ standalone: true }" placeholder="Rechercher un événement…" aria-label="Rechercher un événement" />
+            </label>
+            <button class="link-btn" type="button" (click)="clearFilters()">Réinitialiser <svg class="icon"><use href="#i-arrow"></use></svg></button>
+          </div>
+        </div>
+
+        <div class="agenda-toolbar">
+          <div class="category-chips" aria-label="Filtrer par catégorie">
+            <button *ngFor="let option of categoryOptions; trackBy: trackByCategory" class="category-chip" type="button"
+              [class.active]="categoryFilter === option.value" (click)="setCategory(option.value)">
+              <span class="category-dot" *ngIf="option.className" [ngClass]="option.className"></span>
+              {{ option.label }} <span class="chip-count">{{ option.count }}</span>
+            </button>
+          </div>
+          <label class="scope-filter">
+            <span>Périmètre</span>
+            <select [(ngModel)]="scopeFilter" [ngModelOptions]="{ standalone: true }" aria-label="Filtrer par église ou campus">
+              <option *ngFor="let option of scopeOptions; trackBy: trackByFilter" [value]="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="events-loading" *ngIf="loading && !events.length">
+          <span class="spinner"></span>
+          Chargement des événements…
+        </div>
+
+        <div class="event-list" *ngIf="!calendarView && visibleEvents.length">
+          <article class="event-card" *ngFor="let event of visibleEvents; trackBy: trackById" [attr.data-status]="event.status"
+            (click)="openDetails(event)" (keydown.enter)="openDetails(event)" tabindex="0" role="button">
+            <ng-container *ngIf="primaryOccurrence(event) as occurrence">
+              <div class="event-date" [ngClass]="statusClass(event.status)">
+                <span class="event-month">{{ formatMonthShort(occurrence.starts_at, event.timezone) }}</span>
+                <strong>{{ formatDayNumber(occurrence.starts_at, event.timezone) }}</strong>
+                <small>{{ formatWeekdayShort(occurrence.starts_at, event.timezone) }}</small>
+              </div>
+              <div class="event-main">
+                <div class="event-top">
+                  <div class="event-labels">
+                    <span class="category-tag" [ngClass]="categoryClass(event.category)">{{ event.category || 'Événement' }}</span>
+                    <span class="event-status" [ngClass]="statusClass(event.status)">{{ statusLabel(event.status) }}</span>
+                    <span class="recurrence-tag" *ngIf="event.recurrence_frequency !== 'NONE'">
+                      <svg class="icon"><use href="#i-repeat"></use></svg>{{ recurrenceShort(event.recurrence_frequency) }}
+                    </span>
+                  </div>
+                  <span class="event-scope">
+                    <svg class="icon"><use [attr.href]="'#' + scopeIcon(event)"></use></svg>{{ scopeLabel(event) }}
+                  </span>
+                </div>
+                <h3 class="event-title">{{ event.title }}</h3>
+                <p class="event-desc" *ngIf="event.description">{{ event.description }}</p>
+                <div class="event-meta">
+                  <span><svg class="icon"><use href="#i-clock"></use></svg>{{ occurrenceTimeRange(event, occurrence) }}</span>
+                  <span><svg class="icon"><use href="#i-map-pin"></use></svg>{{ occurrenceLocation(event, occurrence) }}</span>
+                  <span><svg class="icon"><use href="#i-ticket"></use></svg>{{ registrationModeLabel(occurrence.registration_mode) }}</span>
+                  <span *ngIf="occurrence.checkin_mode !== 'DISABLED'"><svg class="icon"><use href="#i-qr"></use></svg>{{ checkinModeLabel(occurrence.checkin_mode) }}</span>
+                </div>
+
+                <div class="event-capacity-note" *ngIf="occurrence.registration_mode === 'DISABLED'">
+                  <svg class="icon"><use href="#i-users"></use></svg>Entrée libre — aucune inscription requise.
+                </div>
+                <div class="event-capacity-note" *ngIf="occurrence.registration_mode !== 'DISABLED' && event.status === 'DRAFT'">
+                  <svg class="icon"><use href="#i-clock"></use></svg>Capacité prévue : {{ occurrence.capacity ? formatNumber(occurrence.capacity) + ' places' : 'non limitée' }}. Inscriptions à l’ouverture.
+                </div>
+                <div class="event-capacity-note danger" *ngIf="event.status === 'CANCELLED'">
+                  <svg class="icon"><use href="#i-alert"></use></svg>{{ formatNumber(occurrence.registration_count) }} inscrit{{ occurrence.registration_count > 1 ? 's' : '' }} avant annulation · historique conservé.
+                </div>
+                <div class="event-capacity-note" *ngIf="event.status === 'COMPLETED'">
+                  <svg class="icon"><use href="#i-check-circle"></use></svg>{{ formatNumber(occurrence.attendance_count) }} présence{{ occurrence.attendance_count > 1 ? 's' : '' }} sur {{ formatNumber(occurrence.registration_count) }} inscrit{{ occurrence.registration_count > 1 ? 's' : '' }}.
+                </div>
+                <ng-container *ngIf="occurrence.registration_mode !== 'DISABLED' && event.status !== 'DRAFT' && event.status !== 'CANCELLED' && event.status !== 'COMPLETED'">
+                  <div class="event-progress" [ngClass]="occurrenceFillClass(occurrence)">
+                    <span [style.width.%]="occurrenceFillPercent(occurrence)"></span>
+                  </div>
+                  <div class="event-capacity">
+                    <span><strong>{{ formatNumber(occurrence.registration_count) }}</strong> inscrit{{ occurrence.registration_count > 1 ? 's' : '' }}</span>
+                    <span *ngIf="occurrence.waitlist_count" class="waitlist-note">{{ formatNumber(occurrence.waitlist_count) }} en attente</span>
+                    <span>{{ occurrence.capacity ? formatNumber(occurrence.capacity) + ' places' : 'Sans limite' }}</span>
+                  </div>
+                </ng-container>
+
+                <div class="event-footer">
+                  <div class="event-people">
+                    <span class="people-icon"><svg class="icon"><use href="#i-users"></use></svg></span>
+                    <span>{{ peopleLabel(event) }}</span>
+                  </div>
+                  <div class="event-actions" (click)="$event.stopPropagation()">
+                    <button class="card-action strong" *ngIf="event.status === 'DRAFT'" type="button" (click)="$event.stopPropagation(); handleCardAction(event, 'publish')">Publier</button>
+                    <button class="card-action" *ngIf="canShowCardAction(event, 'registrations')" type="button" (click)="$event.stopPropagation(); handleCardAction(event, 'registrations')">Inscriptions</button>
+                    <button class="card-action" *ngIf="canShowCardAction(event, 'checkin')" type="button" (click)="$event.stopPropagation(); handleCardAction(event, 'checkin')">Pointage</button>
+                    <button class="card-action" *ngIf="event.status === 'COMPLETED'" type="button" (click)="$event.stopPropagation(); handleCardAction(event, 'report')">Bilan</button>
+                    <button class="card-action" *ngIf="event.status === 'CANCELLED'" type="button" (click)="$event.stopPropagation(); handleCardAction(event, 'archive')">Archiver</button>
+                    <button class="card-arrow" type="button" aria-label="Ouvrir le dossier" (click)="$event.stopPropagation(); handleCardAction(event, 'open')">
+                      <svg class="icon"><use href="#i-chevron-right"></use></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
+          </article>
+        </div>
+
+        <div class="empty-feed" *ngIf="!calendarView && !loading && !visibleEvents.length">
+          <svg class="icon"><use href="#i-search"></use></svg>
+          <strong>Aucun événement à afficher</strong>
+          <span>Modifiez les filtres ou créez un nouvel événement.</span>
+          <button type="button" (click)="resetAllFilters()">Réinitialiser les filtres</button>
+        </div>
+        <div class="calendar-view" *ngIf="calendarView">
+          <div class="calendar-toolbar">
+            <div>
+              <p class="eyebrow">Calendrier</p>
+              <h3 class="calendar-month">{{ calendarMonthLabel }}</h3>
+            </div>
+            <div class="calendar-nav">
+              <button type="button" (click)="shiftCalendarMonth(-1)" aria-label="Mois précédent"><svg class="icon"><use href="#i-chevron-left"></use></svg></button>
+              <button type="button" (click)="goToCurrentMonth()">Aujourd’hui</button>
+              <button type="button" (click)="shiftCalendarMonth(1)" aria-label="Mois suivant"><svg class="icon"><use href="#i-chevron-right"></use></svg></button>
+            </div>
+          </div>
+          <div class="events-calendar-grid-wrap">
+            <div class="events-calendar-grid">
+              <span class="events-weekday" *ngFor="let day of weekdays">{{ day }}</span>
+              <div class="events-calendar-cell" *ngFor="let cell of calendarCells; trackBy: trackByCalendarCell"
+                [class.blank]="!cell.day" [class.today]="cell.isToday">
+                <ng-container *ngIf="cell.day">
+                  <span class="events-calendar-day">{{ cell.day }}</span>
+                  <button class="cal-event" type="button" *ngFor="let entry of cell.entries; trackBy: trackByCalendarEntry"
+                    [ngClass]="[categoryClass(entry.event.category), statusClass(entry.event.status)]"
+                    [title]="entry.event.title + ' · ' + formatTime(entry.occurrence.starts_at, entry.event.timezone)"
+                    (click)="openDetails(entry.event)">
+                    <span class="cal-dot"></span>
+                    <span class="cal-title">{{ entry.event.title }}</span>
+                    <span class="cal-time">{{ formatTime(entry.occurrence.starts_at, entry.event.timezone) }}</span>
+                  </button>
+                </ng-container>
+              </div>
+            </div>
+          </div>
+          <div class="calendar-no-events" *ngIf="!calendarEntriesForMonth.length">
+            <svg class="icon"><use href="#i-calendar"></use></svg>
+            <span>Aucun événement sur ce mois pour les filtres sélectionnés.</span>
+          </div>
+          <p class="calendar-hint"><svg class="icon"><use href="#i-search"></use></svg>Cliquez sur un événement pour ouvrir son dossier.</p>
+        </div>
+
+        <div class="feed-foot">
+          <span><strong>{{ visibleEvents.length }}</strong> événement{{ visibleEvents.length > 1 ? 's' : '' }} visible{{ visibleEvents.length > 1 ? 's' : '' }}</span>
+          <span>{{ calendarView ? calendarMonthLabel : 'Triés par date' }}</span>
+        </div>
+      </section>
+    </div>
+
+    <aside class="rail events-rail">
+      <section class="panel mini-calendar-panel">
+        <div class="panel-head">
+          <div><p class="eyebrow">Repères</p><h2>{{ calendarMonthLabel }}</h2></div>
+          <div class="calendar-nav">
+            <button type="button" (click)="shiftCalendarMonth(-1)" aria-label="Mois précédent"><svg class="icon"><use href="#i-chevron-left"></use></svg></button>
+            <button type="button" (click)="goToCurrentMonth()" aria-label="Revenir à aujourd’hui"><svg class="icon"><use href="#i-calendar"></use></svg></button>
+            <button type="button" (click)="shiftCalendarMonth(1)" aria-label="Mois suivant"><svg class="icon"><use href="#i-chevron-right"></use></svg></button>
+          </div>
+        </div>
+        <div class="mini-calendar">
+          <span class="mini-weekday" *ngFor="let day of miniWeekdays">{{ day }}</span>
+          <span class="mini-day" *ngFor="let cell of miniCalendarCells; trackBy: trackByMiniCell"
+            [class.blank]="!cell.day" [class.today]="cell.isToday" [class.has-events]="cell.events.length">
+            <ng-container *ngIf="cell.day">
+              {{ cell.day }}
+              <span class="mini-dots">
+                <i class="mini-dot" *ngFor="let status of cell.statuses" [ngClass]="statusClass(status)"></i>
+              </span>
+            </ng-container>
+          </span>
+        </div>
+        <div class="mini-calendar-legend">
+          <span><i class="mini-dot published"></i>Publié</span>
+          <span><i class="mini-dot draft"></i>Brouillon</span>
+          <span><i class="mini-dot live"></i>En cours</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div><p class="eyebrow">Aujourd’hui</p><h2>Prochaines séances</h2></div>
+          <span class="tab-badge">{{ nextOccurrenceBadge }}</span>
+        </div>
+        <div class="next-queue" *ngIf="nextOccurrencePreview.length; else noNextOccurrence">
+          <article class="mini-event" *ngFor="let item of nextOccurrencePreview; trackBy: trackByUpcoming" (click)="openDetails(item.event)">
+            <div class="mini-event-date">
+              <strong>{{ formatDayNumber(item.occurrence.starts_at, item.event.timezone) }}</strong>
+              <span>{{ formatMonthShort(item.occurrence.starts_at, item.event.timezone) }}</span>
+            </div>
+            <div class="mini-event-copy">
+              <strong>{{ item.event.title }}</strong>
+              <small>{{ relativeDayLabel(item.occurrence.starts_at, item.event.timezone) }} · {{ formatTime(item.occurrence.starts_at, item.event.timezone) }}</small>
+              <small>{{ occurrenceLocation(item.event, item.occurrence) }}</small>
+            </div>
+            <svg class="icon"><use href="#i-chevron-right"></use></svg>
+          </article>
+        </div>
+        <ng-template #noNextOccurrence>
+          <div class="rail-empty"><svg class="icon"><use href="#i-calendar"></use></svg><span>Aucune séance à venir.</span></div>
+        </ng-template>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div><p class="eyebrow">À traiter</p><h2>Points d’attention</h2></div>
+          <span class="tab-badge">{{ attentionItems.length }}</span>
+        </div>
+        <div class="attention-list" *ngIf="attentionItems.length; else noAttention">
+          <article class="attention-row" *ngFor="let item of attentionItems" (click)="handleAttention(item)">
+            <span class="attention-icon" [ngClass]="item.tone"><svg class="icon"><use [attr.href]="'#' + item.icon"></use></svg></span>
+            <div class="attention-copy"><strong>{{ item.title }}</strong><span>{{ item.text }}</span></div>
+            <button class="text-action" type="button" (click)="$event.stopPropagation(); handleAttention(item)">{{ item.action }}</button>
+          </article>
+        </div>
+        <ng-template #noAttention>
+          <div class="rail-empty success"><svg class="icon"><use href="#i-check-circle"></use></svg><span>Rien à traiter pour le moment.</span></div>
+        </ng-template>
+      </section>
+
+      <section class="events-tip">
+        <div class="events-tip-head"><svg class="icon"><use href="#i-spark"></use></svg>Le bon réflexe</div>
+        <blockquote>« Une fiche claire, publiée à l’avance, évite bien des questions. »</blockquote>
+        <p>Activez les inscriptions et la liste d’attente dès la publication. Relancez les inscrits à J-2 et ouvrez le pointage 30 minutes avant.</p>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="page-footer">
+    <span><svg class="icon"><use href="#i-check-circle"></use></svg>Agenda des événements synchronisé</span>
+    <span>{{ todayLabel }}</span>
+  </footer>
+</main>
+
+<div class="drawer-overlay" [class.show]="!!eventId || showCreate" (click)="closeTopDrawer()"></div>
+<aside class="composer event-detail-drawer" [class.open]="!!eventId" role="dialog" aria-modal="true" aria-labelledby="eventDrawerTitle" [attr.aria-hidden]="!eventId">
+  <header class="composer-head">
+    <div>
+      <p class="eyebrow">Dossier événement · {{ event ? scopeLabel(event) : 'Chargement' }}</p>
+      <h2 id="eventDrawerTitle">{{ event ? event.title : 'Événement' }}</h2>
+      <p>{{ drawerSubtitle }}</p>
+    </div>
+    <button class="close-btn" type="button" (click)="closeDrawer()" aria-label="Fermer le dossier">
+      <svg class="icon"><use href="#i-close"></use></svg>
+    </button>
+  </header>
+
+  <div class="event-drawer-body" #drawerBody>
+    <div class="drawer-loading" *ngIf="drawerLoading"><span class="spinner"></span>Chargement du dossier…</div>
+    <p class="drawer-error" *ngIf="errorMessage" role="alert"><svg class="icon"><use href="#i-alert"></use></svg>{{ errorMessage }}</p>
+
+    <ng-container *ngIf="event as item">
+      <div class="drawer-badges">
+        <span class="category-tag" [ngClass]="categoryClass(item.category)">{{ item.category || 'Événement' }}</span>
+        <span class="event-status" [ngClass]="statusClass(item.status)">{{ statusLabel(item.status) }}</span>
+        <span class="recurrence-tag" *ngIf="item.recurrence_frequency !== 'NONE'"><svg class="icon"><use href="#i-repeat"></use></svg>{{ recurrenceLabel(item.recurrence_frequency) }}</span>
+        <span class="drawer-scope-tag"><svg class="icon"><use [attr.href]="'#' + scopeIcon(item)"></use></svg>{{ scopeLabel(item) }}</span>
+      </div>
+
+      <div class="drawer-actions-row">
+        <button class="text-action strong" type="button" *ngIf="item.status === 'DRAFT'" (click)="changeEventStatus('PUBLISHED')">Publier</button>
+        <button class="text-action" type="button" *ngIf="item.status === 'PUBLISHED'" (click)="changeEventStatus('IN_PROGRESS')">Démarrer</button>
+        <button class="text-action" type="button" *ngIf="item.status === 'PUBLISHED' || item.status === 'IN_PROGRESS'" (click)="changeEventStatus('COMPLETED')">Terminer</button>
+        <button class="text-action" type="button" *ngIf="item.status === 'PUBLISHED' || item.status === 'IN_PROGRESS'" (click)="changeEventStatus('ARCHIVED')">Archiver</button>
+        <button class="text-action danger" type="button" *ngIf="item.status === 'DRAFT' || item.status === 'PUBLISHED' || item.status === 'IN_PROGRESS'" (click)="changeEventStatus('CANCELLED', true)">Annuler</button>
+        <button class="text-action" type="button" *ngIf="item.status === 'COMPLETED' || item.status === 'CANCELLED'" (click)="changeEventStatus('ARCHIVED')">Archiver</button>
+        <button class="text-action" type="button" (click)="openSeriesEditor()">Modifier la série <svg class="icon"><use href="#i-arrow"></use></svg></button>
+      </div>
+
+      <form class="drawer-inline-form" *ngIf="showSeriesEdit" [formGroup]="seriesForm" (ngSubmit)="saveSeries()">
+        <div class="form-section-head"><strong>Modifier la série</strong><span>Les séances futures uniquement</span></div>
+        <div class="field-row even">
+          <label class="field"><span>Titre</span><input type="text" formControlName="title" maxlength="200" /></label>
+          <label class="field"><span>Catégorie</span><input type="text" formControlName="category" maxlength="80" /></label>
+        </div>
+        <label class="field"><span>Lieu</span><input type="text" formControlName="location" maxlength="255" /></label>
+        <div class="field-row even">
+          <label class="field"><span>Début de la prochaine séance</span><input type="datetime-local" formControlName="starts_at" /></label>
+          <label class="field"><span>Fin</span><input type="datetime-local" formControlName="ends_at" /></label>
+        </div>
+        <label class="field"><span>Lieu de la séance</span><input type="text" formControlName="occurrence_location" maxlength="255" /></label>
+        <label class="field"><span>Description</span><textarea formControlName="description" maxlength="10000" rows="3"></textarea></label>
+        <div class="drawer-inline-actions">
+          <button class="btn btn-secondary" type="button" (click)="showSeriesEdit = false">Annuler</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving || seriesForm.invalid">Enregistrer la série</button>
+        </div>
+      </form>
+
+      <section class="drawer-section">
+        <div class="drawer-section-head"><h3>À propos</h3><span class="drawer-section-hint">Visible sur le lien public</span></div>
+        <p class="drawer-description">{{ item.description || 'Aucune description renseignée pour cet événement.' }}</p>
+      </section>
+
+      <ng-container *ngIf="selectedOccurrence as occurrence">
+        <div class="drawer-meta">
+          <div class="drawer-meta-item">
+            <svg class="icon"><use href="#i-calendar"></use></svg>
+            <div class="drawer-meta-copy"><span>Date</span><strong>{{ formatLongDate(occurrence.starts_at, item.timezone) }}</strong><small>{{ relativeDayLabel(occurrence.starts_at, item.timezone) }}</small></div>
+          </div>
+          <div class="drawer-meta-item">
+            <svg class="icon"><use href="#i-clock"></use></svg>
+            <div class="drawer-meta-copy"><span>Horaire</span><strong>{{ formatTimeRange(occurrence.starts_at, occurrence.ends_at, item.timezone) }}</strong><small>{{ occurrence.status === 'CANCELLED' ? 'Séance annulée' : 'Heure locale de l’événement' }}</small></div>
+          </div>
+          <div class="drawer-meta-item">
+            <svg class="icon"><use href="#i-map-pin"></use></svg>
+            <div class="drawer-meta-copy"><span>Lieu</span><strong>{{ occurrenceLocation(item, occurrence) }}</strong><small>{{ scopeDetail(item) }}</small></div>
+          </div>
+          <div class="drawer-meta-item">
+            <svg class="icon"><use [attr.href]="'#' + scopeIcon(item)"></use></svg>
+            <div class="drawer-meta-copy"><span>Périmètre</span><strong>{{ scopeLabel(item) }}</strong><small>{{ scopeDetail(item) }}</small></div>
+          </div>
+          <div class="drawer-meta-item">
+            <svg class="icon"><use href="#i-ticket"></use></svg>
+            <div class="drawer-meta-copy"><span>Inscriptions</span><strong>{{ occurrence.registration_mode === 'DISABLED' ? 'Sans inscription' : registrationCountLabel(occurrence.registration_count, occurrence.capacity) }}</strong><small>{{ registrationModeLabel(occurrence.registration_mode) }}</small></div>
+          </div>
+          <div class="drawer-meta-item">
+            <svg class="icon"><use href="#i-qr"></use></svg>
+            <div class="drawer-meta-copy"><span>Pointage</span><strong>{{ checkinModeLabel(occurrence.checkin_mode) }}</strong><small>{{ formatNumber(occurrence.attendance_count) }} présence{{ occurrence.attendance_count > 1 ? 's' : '' }}</small></div>
+          </div>
+        </div>
+
+        <section class="drawer-section" id="drawerOccurrencesSection">
+          <div class="drawer-section-head">
+            <h3>Séances <span class="tab-badge">{{ item.occurrences.length }}</span></h3>
+            <button class="link-btn" type="button" *ngIf="item.recurrence_frequency !== 'NONE'" (click)="generateOccurrences()">Générer les prochaines <svg class="icon"><use href="#i-arrow"></use></svg></button>
+          </div>
+          <div class="occurrence-list">
+            <button class="occurrence-item" type="button" *ngFor="let upcoming of item.occurrences; trackBy: trackByOccurrence"
+              [class.next]="upcoming.id === occurrence.id" (click)="selectOccurrence(upcoming)">
+              <span class="occurrence-date"><strong>{{ formatDayNumber(upcoming.starts_at, item.timezone) }}</strong><span>{{ formatMonthShort(upcoming.starts_at, item.timezone) }}</span></span>
+              <span class="occurrence-copy">
+                <strong>{{ relativeDayLabel(upcoming.starts_at, item.timezone) }} · {{ formatTimeRange(upcoming.starts_at, upcoming.ends_at, item.timezone) }}</strong>
+                <small>{{ statusLabel(upcoming.status) }} · {{ formatNumber(upcoming.registration_count) }} inscrit{{ upcoming.registration_count > 1 ? 's' : '' }} · {{ formatNumber(upcoming.attendance_count) }} présence{{ upcoming.attendance_count > 1 ? 's' : '' }}</small>
+              </span>
+              <span class="occurrence-capacity">{{ occurrenceCapacityLabel(upcoming) }}</span>
+            </button>
+          </div>
+          <div class="drawer-actions-row" *ngIf="occurrence.status !== 'COMPLETED' && occurrence.status !== 'CANCELLED' && occurrence.status !== 'ARCHIVED'">
+            <button class="text-action strong" type="button" (click)="openOccurrenceEditor()">Modifier cette séance</button>
+            <button class="text-action danger" type="button" (click)="cancelOccurrence()">Annuler cette séance</button>
+          </div>
+          <form class="drawer-inline-form" *ngIf="showOccurrenceEdit" [formGroup]="occurrenceForm" (ngSubmit)="saveOccurrence()">
+            <div class="form-section-head"><strong>Modifier uniquement cette séance</strong><span>Aucune autre occurrence ne sera modifiée</span></div>
+            <div class="field-row even">
+              <label class="field"><span>Début</span><input type="datetime-local" formControlName="starts_at" /></label>
+              <label class="field"><span>Fin</span><input type="datetime-local" formControlName="ends_at" /></label>
+            </div>
+            <label class="field"><span>Lieu</span><input type="text" formControlName="location" maxlength="255" /></label>
+            <div class="drawer-inline-actions">
+              <button class="btn btn-secondary" type="button" (click)="showOccurrenceEdit = false">Annuler</button>
+              <button class="btn btn-primary" type="submit" [disabled]="saving || occurrenceForm.invalid">Enregistrer la séance</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="drawer-section" id="drawerRegistrationsSection">
+          <div class="drawer-section-head">
+            <h3>Inscriptions <span class="tab-badge">{{ drawerRegistrationsBadge }}</span></h3>
+            <button class="link-btn" type="button" *ngIf="drawerPublicVisible" (click)="copyRegistrationLink(item)">Copier le lien <svg class="icon"><use href="#i-link"></use></svg></button>
+          </div>
+
+          <div class="drawer-empty" *ngIf="occurrence.registration_mode === 'DISABLED'">
+            <svg class="icon"><use href="#i-ticket"></use></svg>Les inscriptions sont désactivées. L’entrée est libre.
+          </div>
+
+          <ng-container *ngIf="occurrence.registration_mode !== 'DISABLED'">
+            <div class="registration-summary">
+              <div class="reg-progress-head">
+                <span><strong>{{ formatNumber(occurrence.registration_count) }}</strong> / {{ occurrence.capacity ? formatNumber(occurrence.capacity) : '∞' }} places</span>
+                <span>{{ registrationsSectionRemaining }}</span>
+              </div>
+              <div class="event-progress" [ngClass]="registrationsSectionFillClass"><span [style.width.%]="registrationsSectionPercent"></span></div>
+            </div>
+            <div class="reg-stats">
+              <div class="reg-stat"><strong>{{ formatNumber(occurrence.registration_count) }}</strong><span>Confirmés</span></div>
+              <div class="reg-stat"><strong>{{ formatNumber(occurrence.waitlist_count) }}</strong><span>En attente</span></div>
+              <div class="reg-stat"><strong>{{ formatNumber(occurrence.offered_count) }}</strong><span>Offertes</span></div>
+              <div class="reg-stat"><strong>{{ formatNumber(occurrence.attendance_count) }}</strong><span>Présents</span></div>
+            </div>
+            <div class="waitlist-banner" *ngIf="occurrence.waitlist_count">
+              <svg class="icon"><use href="#i-alert"></use></svg>{{ formatNumber(occurrence.waitlist_count) }} personne{{ occurrence.waitlist_count > 1 ? 's' : '' }} en liste d’attente. Des places peuvent être proposées automatiquement.
+            </div>
+            <div class="drawer-empty" *ngIf="item.status === 'DRAFT'">
+              <svg class="icon"><use href="#i-clock"></use></svg>Les inscriptions s’ouvriront à la publication.
+            </div>
+
+            <div class="registration-list-head">
+              <strong>Liste des inscriptions</strong>
+              <span>{{ registrations.length }} au total</span>
+            </div>
+            <div class="registration-list" *ngIf="registrations.length; else noRegistration">
+              <div class="registration-row" *ngFor="let registration of registrations; trackBy: trackByRegistration">
+                <span class="registration-avatar">{{ initials(registration.attendee_name) }}</span>
+                <div class="registration-copy">
+                  <strong>{{ registration.attendee_name }}</strong>
+                  <small>{{ registration.attendee_email || registration.attendee_phone || 'Coordonnées masquées' }} · {{ formatDateTime(registration.created_at, item.timezone) }}</small>
+                </div>
+                <span class="registration-status" [ngClass]="registrationStatusClass(registration.status)">{{ registrationLabel(registration.status) }}</span>
+                <button class="text-action danger" type="button" *ngIf="registration.status === 'CONFIRMED' || registration.status === 'WAITLISTED' || registration.status === 'OFFERED'" (click)="cancelAttendee(registration)">Annuler</button>
+              </div>
+            </div>
+            <ng-template #noRegistration>
+              <div class="drawer-empty"><svg class="icon"><use href="#i-ticket"></use></svg>Aucune inscription pour cette séance.</div>
+            </ng-template>
+          </ng-container>
+        </section>
+
+        <section class="drawer-section" id="drawerCheckinSection">
+          <div class="drawer-section-head"><h3>Pointage</h3><span class="drawer-section-hint">{{ checkinModeLabel(occurrence.checkin_mode) }}</span></div>
+
+          <div class="drawer-empty" *ngIf="occurrence.checkin_mode === 'DISABLED'">
+            <svg class="icon"><use href="#i-qr"></use></svg>Le pointage est désactivé pour cet événement.
+          </div>
+
+          <ng-container *ngIf="occurrence.checkin_mode !== 'DISABLED'">
+            <div class="checkin-card">
+              <div class="qr-box"><svg class="icon"><use href="#i-qr"></use></svg></div>
+              <div class="checkin-copy">
+                <strong>{{ occurrence.checkin_mode === 'SELF' ? 'Auto-pointage par QR code' : 'Pointage sur inscription' }}</strong>
+                <span *ngIf="occurrence.checkin_mode === 'SELF'">Les participants scannent le QR à l’entrée. {{ formatNumber(occurrence.attendance_count) }} présent{{ occurrence.attendance_count > 1 ? 's' : '' }} sur {{ formatNumber(occurrence.registration_count) }} inscrit{{ occurrence.registration_count > 1 ? 's' : '' }}.</span>
+                <span *ngIf="occurrence.checkin_mode === 'REGISTRATION'">Scannez le QR ou saisissez le code à 5 chiffres. {{ formatNumber(occurrence.attendance_count) }} présent{{ occurrence.attendance_count > 1 ? 's' : '' }} sur {{ formatNumber(occurrence.registration_count) }} inscrit{{ occurrence.registration_count > 1 ? 's' : '' }}.</span>
+                <div class="checkin-actions">
+                  <button class="text-action strong" type="button" *ngIf="occurrence.checkin_mode === 'SELF'" (click)="makeSelfCheckinQr()">Afficher le QR</button>
+                  <button class="text-action strong" type="button" *ngIf="occurrence.checkin_mode === 'REGISTRATION'" (click)="toggleScanner()">{{ scannerOpen ? 'Arrêter le scanner' : 'Scanner un QR' }}</button>
+                  <button class="text-action" type="button" *ngIf="occurrence.checkin_mode === 'SELF' && selfCheckinQr" (click)="selfCheckinQr = ''">Masquer le QR</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="self-qr" *ngIf="occurrence.checkin_mode === 'SELF' && selfCheckinQr">
+              <img [src]="selfCheckinQr" alt="QR code d’auto-pointage" />
+              <small>Ce QR ouvre l’auto-pointage pour cette séance.</small>
+            </div>
+
+            <div class="scanner-box" *ngIf="occurrence.checkin_mode === 'REGISTRATION'">
+              <div class="scanner-video" *ngIf="scannerOpen"><video #video playsinline muted></video></div>
+              <div class="scan-entry">
+                <label class="field"><span>Code du billet</span><input type="text" [(ngModel)]="scanCode" [ngModelOptions]="{ standalone: true }" placeholder="Scanner ou saisir le code…" (keydown.enter)="scanCodeValue()" /></label>
+                <button class="btn btn-primary" type="button" (click)="scanCodeValue()">Vérifier</button>
+              </div>
+              <div class="scan-result" *ngIf="scanResult as result" [ngClass]="scanResultClass(result.result)">
+                <strong>{{ result.detail }}</strong>
+                <div *ngIf="result.attendee as attendee">
+                  <span>{{ attendee.name }} · {{ result.result === 'VALID' ? 'identité à vérifier' : 'billet non valide' }}</span>
+                  <small>Inscription du {{ formatDateTime(attendee.registered_at, item.timezone) }}</small>
+                </div>
+                <button class="btn btn-primary" type="button" *ngIf="result.result === 'VALID' && result.registration_id" (click)="confirmAttendance(result.registration_id)">Confirmer la présence</button>
+              </div>
+            </div>
+
+            <div class="registration-list-head">
+              <strong>Présences enregistrées</strong>
+              <span>{{ attendances.length }} au total</span>
+            </div>
+            <div class="attendance-list" *ngIf="attendances.length; else noAttendance">
+              <div class="registration-row" *ngFor="let attendance of attendances; trackBy: trackByAttendance">
+                <span class="registration-avatar present">{{ initials(attendance.attendee_name) }}</span>
+                <div class="registration-copy">
+                  <strong>{{ attendance.attendee_name }}</strong>
+                  <small>{{ formatDateTime(attendance.checked_in_at, item.timezone) }} · {{ attendance.source }}</small>
+                </div>
+                <span class="status-pill" [ngClass]="attendanceStatusClass(attendance.state)">{{ attendance.state === 'PRESENT' ? 'Présent' : 'Révoqué' }}</span>
+                <button class="text-action danger" type="button" *ngIf="attendance.state === 'PRESENT'" (click)="correctAttendance(attendance)">Corriger</button>
+              </div>
+            </div>
+            <ng-template #noAttendance>
+              <div class="drawer-empty"><svg class="icon"><use href="#i-qr"></use></svg>Aucune présence enregistrée pour le moment.</div>
+            </ng-template>
+          </ng-container>
+        </section>
+
+        <section class="drawer-section" id="drawerStatisticsSection" *ngIf="statistics as stats">
+          <div class="drawer-section-head"><h3>Bilan des séances</h3><span class="drawer-section-hint">{{ stats.occurrences.length }} séance{{ stats.occurrences.length > 1 ? 's' : '' }}</span></div>
+          <div class="statistics-list">
+            <div class="statistics-row" *ngFor="let row of stats.occurrences">
+              <strong>{{ formatDateShort(row.starts_at, item.timezone) }}</strong>
+              <span>{{ statusLabel(row.status) }}</span>
+              <span>{{ formatNumber(row.confirmed) }} confirmé{{ row.confirmed > 1 ? 's' : '' }}</span>
+              <span>{{ formatNumber(row.attendance) }} présent{{ row.attendance > 1 ? 's' : '' }}</span>
+              <span>{{ row.capacity ? formatNumber(row.remaining || 0) + ' ' + ((row.remaining || 0) === 1 ? 'place restante' : 'places restantes') : 'Sans limite' }}</span>
+            </div>
+          </div>
+        </section>
+      </ng-container>
+
+      <div class="drawer-empty" *ngIf="!selectedOccurrence">
+        <svg class="icon"><use href="#i-calendar"></use></svg>Aucune séance n’est encore programmée pour cet événement.
+      </div>
+
+      <section class="drawer-section" id="drawerIncludedChurchesSection" *ngIf="item.scope === 'ORGANIZATION'">
+        <div class="drawer-section-head"><h3>Églises concernées</h3></div>
+        <div class="included-churches">
+          <span class="church-chip" *ngFor="let church of includedChurchNames"><svg class="icon"><use href="#i-home"></use></svg>{{ church }}</span>
+        </div>
+      </section>
+    </ng-container>
+  </div>
+
+  <footer class="composer-foot event-drawer-foot">
+    <button class="btn btn-secondary" type="button" (click)="closeDrawer()">Fermer</button>
+    <ng-container *ngIf="event as item">
+      <button class="btn btn-secondary" type="button" *ngIf="drawerPublicVisible" (click)="copyRegistrationLink(item)"><svg class="icon"><use href="#i-link"></use></svg>Copier le lien public</button>
+      <button class="btn" type="button" [ngClass]="drawerPrimaryIsSecondary ? 'btn-secondary' : 'btn-primary'" (click)="runDrawerPrimaryAction()">
+        <svg class="icon"><use [attr.href]="'#' + drawerPrimaryIcon"></use></svg>{{ drawerPrimaryLabel }}
+      </button>
+    </ng-container>
+  </footer>
+</aside>
+
+<aside class="composer event-composer" [class.open]="showCreate" role="dialog" aria-modal="true" aria-labelledby="eventComposerTitle" [attr.aria-hidden]="!showCreate">
+  <header class="composer-head">
+    <div>
+      <p class="eyebrow">Nouvel événement</p>
+      <h2 id="eventComposerTitle">Créer un événement</h2>
+      <p>Une fiche, des séances, des inscriptions et un pointage prêts à l’emploi.</p>
+    </div>
+    <button class="close-btn" type="button" (click)="closeComposer()" aria-label="Fermer le formulaire">
+      <svg class="icon"><use href="#i-close"></use></svg>
+    </button>
+  </header>
+
+  <form [formGroup]="eventForm" (ngSubmit)="createEvent()">
+    <div class="composer-body">
+      <p class="drawer-error" *ngIf="errorMessage" role="alert"><svg class="icon"><use href="#i-alert"></use></svg>{{ errorMessage }}</p>
+
+      <label class="field">
+        <span>Titre <em>*</em></span>
+        <input type="text" formControlName="title" maxlength="200" placeholder="Ex. Culte de reconnaissance du dimanche 22 novembre" />
+      </label>
+
+      <div class="field-row even">
+        <label class="field">
+          <span>Catégorie</span>
+          <input type="text" formControlName="category" list="eventCategories" maxlength="80" placeholder="Culte, Formation, Jeunesse…" />
+          <datalist id="eventCategories">
+            <option *ngFor="let category of categorySuggestions" [value]="category">{{ category }}</option>
+          </datalist>
+        </label>
+        <label class="field">
+          <span>Statut à la création</span>
+          <select [(ngModel)]="publishOnCreate" [ngModelOptions]="{ standalone: true }">
+            <option [ngValue]="false">Enregistrer en brouillon</option>
+            <option [ngValue]="true">Publier maintenant</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="scope-locked" *ngIf="access && !access.is_organization_admin">
+        <svg class="icon"><use href="#i-home"></use></svg>
+        <div><strong>{{ composerChurchName }}</strong><span>Votre événement sera rattaché à cette église.</span></div>
+      </div>
+
+      <fieldset class="field scope-field" *ngIf="access?.is_organization_admin">
+        <legend>Périmètre <em>*</em></legend>
+        <div class="scope-options three">
+          <label class="scope-option" [class.selected]="eventForm.controls.scope.value === 'CHURCH'">
+            <input type="radio" formControlName="scope" value="CHURCH" (change)="onScopeChange()" />
+            <strong><svg class="icon"><use href="#i-home"></use></svg>Une église</strong>
+            <small>Un lieu et un public</small>
+          </label>
+          <label class="scope-option" [class.selected]="eventForm.controls.scope.value === 'CAMPUS'">
+            <input type="radio" formControlName="scope" value="CAMPUS" (change)="onScopeChange()" />
+            <strong><svg class="icon"><use href="#i-map-pin"></use></svg>Un campus</strong>
+            <small>Un site spécifique</small>
+          </label>
+          <label class="scope-option" [class.selected]="eventForm.controls.scope.value === 'ORGANIZATION'">
+            <input type="radio" formControlName="scope" value="ORGANIZATION" (change)="onScopeChange()" />
+            <strong><svg class="icon"><use href="#i-users"></use></svg>Toute l’organisation</strong>
+            <small>Plusieurs églises</small>
+          </label>
+        </div>
+      </fieldset>
+
+      <label class="field" *ngIf="eventForm.controls.scope.value === 'CHURCH'">
+        <span>Église <em>*</em></span>
+        <select formControlName="church_id" [disabled]="churchSelectionFixed">
+          <option value="">Sélectionner une église…</option>
+          <option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option>
+        </select>
+        <small class="field-help" *ngIf="churchSelectionFixed">Église fixée par votre périmètre d’accès.</small>
+      </label>
+
+      <label class="field" *ngIf="eventForm.controls.scope.value === 'CAMPUS'">
+        <span>Campus <em>*</em></span>
+        <select formControlName="campus_id">
+          <option value="">Sélectionner un campus…</option>
+          <option *ngFor="let campus of availableCampuses" [value]="campus.campus_id">{{ campus.name }}</option>
+        </select>
+        <small class="field-help" *ngIf="!availableCampuses.length">Aucun campus actif n’est disponible pour cette église.</small>
+      </label>
+
+      <div class="field" *ngIf="eventForm.controls.scope.value === 'ORGANIZATION'">
+        <span>Églises concernées</span>
+        <div class="church-checks">
+          <label *ngFor="let church of churches">
+            <input type="checkbox" [checked]="includedChurchIds.includes(church.church_id)" (change)="toggleIncludedChurch(church.church_id, $event)" />
+            <span>{{ church.name }}</span>
+          </label>
+        </div>
+        <small class="field-help">Laissez vide pour toucher toutes les églises de l’organisation.</small>
+      </div>
+
+      <label class="field">
+        <span>Lieu</span>
+        <input type="text" formControlName="location" maxlength="255" placeholder="Ex. Centre Doxa — Sanctuaire principal" />
+      </label>
+
+      <div class="field-row even">
+        <label class="field">
+          <span>Début <em>*</em></span>
+          <input type="datetime-local" formControlName="starts_at" />
+        </label>
+        <label class="field">
+          <span>Fin <em>*</em></span>
+          <input type="datetime-local" formControlName="ends_at" />
+        </label>
+      </div>
+
+      <label class="field">
+        <span>Fuseau horaire</span>
+        <input type="text" formControlName="timezone" placeholder="Europe/Paris" />
+        <small class="field-help">Format IANA. Les heures saisies sont interprétées dans ce fuseau.</small>
+      </label>
+
+      <div class="field-row even">
+        <label class="field">
+          <span>Récurrence</span>
+          <select formControlName="recurrence_frequency">
+            <option value="NONE">Séance unique</option>
+            <option value="DAILY">Chaque jour</option>
+            <option value="WEEKLY">Chaque semaine</option>
+            <option value="MONTHLY">Chaque mois</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Toutes les</span>
+          <input type="number" formControlName="recurrence_interval" min="1" max="52" />
+        </label>
+      </div>
+
+      <label class="field" *ngIf="eventForm.controls.recurrence_frequency.value !== 'NONE'">
+        <span>Jusqu’au <em>*</em></span>
+        <input type="date" formControlName="recurrence_until" />
+      </label>
+
+      <div class="form-section-head"><strong>Inscriptions et pointage</strong><span>Paramètres appliqués à la première séance</span></div>
+
+      <div class="field-row even">
+        <label class="field">
+          <span>Inscription</span>
+          <select formControlName="registration_mode" (change)="onRegistrationModeChange()">
+            <option value="REQUIRED">Inscription requise</option>
+            <option value="OPTIONAL">Inscription facultative</option>
+            <option value="DISABLED">Sans inscription</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Capacité</span>
+          <input type="number" formControlName="capacity" min="1" placeholder="Illimitée" />
+        </label>
+      </div>
+
+      <label class="checkbox-field">
+        <input type="checkbox" formControlName="waitlist_enabled" />
+        <span>Activer la liste d’attente lorsque la capacité est atteinte</span>
+      </label>
+
+      <label class="field">
+        <span>Pointage</span>
+        <select formControlName="checkin_mode">
+          <option value="SELF">Auto-pointage par QR code</option>
+          <option value="REGISTRATION" [disabled]="eventForm.controls.registration_mode.value === 'DISABLED'">Pointage sur inscription</option>
+          <option value="DISABLED">Désactivé</option>
+        </select>
+      </label>
+
+      <div class="field-row even">
+        <label class="field">
+          <span>Ouverture du pointage</span>
+          <input type="datetime-local" formControlName="checkin_opens_at" />
+        </label>
+        <label class="field">
+          <span>Fermeture du pointage</span>
+          <input type="datetime-local" formControlName="checkin_closes_at" />
+        </label>
+      </div>
+
+      <label class="field">
+        <span>Description</span>
+        <textarea formControlName="description" maxlength="10000" rows="5" placeholder="Présentez l’événement, le public attendu et les informations pratiques…"></textarea>
+      </label>
+
+      <div class="composer-preview">
+        <div class="preview-label"><span>Aperçu de la fiche</span><svg class="icon"><use href="#i-calendar"></use></svg></div>
+        <div class="event-preview-card">
+          <div class="event-date" [ngClass]="publishOnCreate ? 'published' : 'draft'">
+            <span class="event-month">{{ formatMonthShort(eventForm.controls.starts_at.value, eventForm.controls.timezone.value) || 'MOIS' }}</span>
+            <strong>{{ formatDayNumber(eventForm.controls.starts_at.value, eventForm.controls.timezone.value) || '—' }}</strong>
+            <small>{{ formatWeekdayShort(eventForm.controls.starts_at.value, eventForm.controls.timezone.value) || 'jour' }}</small>
+          </div>
+          <div class="event-preview-copy">
+            <div class="event-labels">
+              <span class="category-tag" [ngClass]="categoryClass(eventForm.controls.category.value || '')">{{ eventForm.controls.category.value || 'Culte' }}</span>
+              <span class="event-status" [ngClass]="publishOnCreate ? 'published' : 'draft'">{{ publishOnCreate ? 'Publié' : 'Brouillon' }}</span>
+            </div>
+            <h3 class="event-preview-title">{{ eventForm.controls.title.value || 'Votre événement' }}</h3>
+            <p class="event-preview-meta">
+              {{ formatLongDate(eventForm.controls.starts_at.value, eventForm.controls.timezone.value) || 'Choisissez une date' }} · {{ formatTimeRange(eventForm.controls.starts_at.value, eventForm.controls.ends_at.value, eventForm.controls.timezone.value) }}
+            </p>
+            <span class="event-preview-scope"><svg class="icon"><use [attr.href]="'#' + (eventForm.controls.scope.value === 'ORGANIZATION' ? 'i-users' : eventForm.controls.scope.value === 'CAMPUS' ? 'i-map-pin' : 'i-home')"></use></svg>{{ composerScopeLabel }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="composer-foot">
+      <button class="btn btn-secondary" type="button" (click)="closeComposer()">Annuler</button>
+      <button class="btn btn-primary" type="submit" [disabled]="saving || eventForm.invalid">
+        <svg class="icon"><use href="#i-check-circle"></use></svg>{{ saving ? 'Enregistrement…' : publishOnCreate ? 'Créer et publier' : 'Créer le brouillon' }}
+      </button>
+    </footer>
+  </form>
+</aside>
+
+<div class="toast" [class.show]="!!toastMessage" [class.toast-error]="toastTone === 'error'" role="status" aria-live="polite">{{ toastMessage }}</div>
+
+

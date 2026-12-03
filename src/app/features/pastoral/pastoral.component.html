@@ -1,0 +1,938 @@
+<main class="pastoral-page">
+  <header class="page-header">
+    <div class="title-block">
+      <span class="title-mark" aria-hidden="true">
+        <svg class="icon"><use href="#i-heart"></use></svg>
+        <span class="mark-dot"></span>
+      </span>
+      <div class="title-copy">
+        <p class="eyebrow">Accompagnement &amp; confidentialité</p>
+        <h1>Suivi pastoral</h1>
+        <p class="subtitle">Un espace confidentiel pour écouter, accompagner et garder la mémoire de chaque étape.</p>
+      </div>
+    </div>
+    <div class="head-actions">
+      <span class="privacy-chip"><svg class="icon"><use href="#i-lock"></use></svg>Confidentiel</span>
+      <button
+        class="icon-button"
+        type="button"
+        (click)="showNotificationsModal = true"
+        aria-label="Ouvrir les rappels pastoraux"
+        [attr.aria-expanded]="showNotificationsModal"
+      >
+        <svg class="icon"><use href="#i-bell"></use></svg>
+        <span class="notification-dot" *ngIf="unreadNotificationCount">{{ unreadNotificationCount }}</span>
+      </button>
+      <button class="btn btn-secondary" type="button" (click)="refreshPage()" [disabled]="loading">
+        <svg class="icon" [class.spinning]="loading"><use href="#i-repeat"></use></svg>Actualiser
+      </button>
+      <button class="btn btn-primary" type="button" *ngIf="can('pastoral.case.create')" (click)="openCaseForm()">
+        <svg class="icon"><use href="#i-plus"></use></svg>Nouveau dossier
+      </button>
+    </div>
+  </header>
+
+  <nav class="care-tabs" aria-label="Navigation du suivi pastoral">
+    <button
+      *ngFor="let tabItem of visibleTabs"
+      class="care-tab"
+      type="button"
+      [class.active]="tab === tabItem.id"
+      [attr.aria-current]="tab === tabItem.id ? 'page' : null"
+      (click)="openTab(tabItem.id)"
+    >
+      <svg class="icon"><use [attr.href]="'#i-' + tabItem.icon"></use></svg>
+      <span>{{ tabItem.label }}</span>
+      <span class="tab-count" *ngIf="tabBadge(tabItem.id) as badge">{{ badge }}</span>
+    </button>
+  </nav>
+
+  <div class="loading-bar" *ngIf="loading"><span></span></div>
+
+  <div class="notice-stack" *ngIf="errorMessage || successMessage">
+    <p class="alert error" role="alert" *ngIf="errorMessage">
+      <svg class="icon"><use href="#i-alert"></use></svg>
+      <span>{{ errorMessage }}</span>
+      <button class="alert-close" type="button" (click)="errorMessage = ''" aria-label="Fermer le message">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </p>
+    <p class="alert success" role="status" *ngIf="successMessage">
+      <svg class="icon"><use href="#i-check-circle"></use></svg>
+      <span>{{ successMessage }}</span>
+      <button class="alert-close" type="button" (click)="successMessage = ''" aria-label="Fermer le message">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </p>
+  </div>
+
+  <ng-container *ngIf="tab === 'dashboard'">
+    <ng-container *ngIf="dashboard as summary">
+      <section class="care-hero">
+        <div class="hero-copy">
+          <div class="hero-kicker"><span class="pulse"></span>Vue du jour · {{ todayLabel }}</div>
+          <h2>{{ dashboardHeadline }}</h2>
+          <p>{{ dashboardSubtitle }}</p>
+          <div class="hero-actions">
+            <button class="hero-cta" type="button" *ngIf="can('pastoral.case.read')" (click)="openTab('cases')">
+              Ouvrir les dossiers <svg class="icon"><use href="#i-arrow"></use></svg>
+            </button>
+            <button
+              class="hero-secondary"
+              type="button"
+              *ngIf="can('pastoral.prayer.read') || can('pastoral.prayer.create')"
+              (click)="openTab('prayers')"
+            >
+              <svg class="icon"><use href="#i-heart"></use></svg>Espace de prière
+            </button>
+          </div>
+        </div>
+        <div class="hero-aside" aria-label="Résumé de l’activité pastorale">
+          <div class="hero-stat">
+            <strong>{{ summary.open_cases }}</strong>
+            <span>dossiers ouverts</span>
+          </div>
+          <div class="hero-stat">
+            <strong>{{ summary.waiting_cases }}</strong>
+            <span>en attente</span>
+          </div>
+          <div class="hero-stat">
+            <strong>{{ summary.unassigned_cases }}</strong>
+            <span>à confier</span>
+          </div>
+          <div class="hero-stat">
+            <strong>{{ summary.prayer_requests_followed }}</strong>
+            <span>prières suivies</span>
+          </div>
+          <div class="hero-ribbon"><svg class="icon"><use href="#i-shield"></use></svg>Accès limité aux personnes autorisées</div>
+        </div>
+      </section>
+
+      <section class="kpi-grid" aria-label="Indicateurs pastoraux">
+        <article class="kpi-card">
+          <span class="kpi-icon"><svg class="icon"><use href="#i-file"></use></svg></span>
+          <div class="kpi-copy">
+            <span class="kpi-label">Dossiers ouverts</span>
+            <strong>{{ summary.open_cases }}</strong>
+            <small>{{ summary.waiting_cases }} en attente · {{ dashboardTotalCases }} au total</small>
+          </div>
+          <span class="kpi-trend">Suivi</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-icon amber"><svg class="icon"><use href="#i-user"></use></svg></span>
+          <div class="kpi-copy">
+            <span class="kpi-label">À attribuer</span>
+            <strong>{{ summary.unassigned_cases }}</strong>
+            <small>{{ summary.unassigned_alerts }} alerte{{ summary.unassigned_alerts > 1 ? 's' : '' }} de délai</small>
+          </div>
+          <span class="kpi-trend" [class.warn]="summary.unassigned_alerts > 0">{{ summary.unassigned_alerts ? 'À traiter' : 'À jour' }}</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-icon purple"><svg class="icon"><use href="#i-check-square"></use></svg></span>
+          <div class="kpi-copy">
+            <span class="kpi-label">Tâches en retard</span>
+            <strong>{{ summary.overdue_tasks }}</strong>
+            <small>sur vos actions de suivi</small>
+          </div>
+          <span class="kpi-trend" [class.warn]="summary.overdue_tasks > 0">{{ summary.overdue_tasks ? 'À reprendre' : 'À jour' }}</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-icon teal"><svg class="icon"><use href="#i-heart"></use></svg></span>
+          <div class="kpi-copy">
+            <span class="kpi-label">Prières suivies</span>
+            <strong>{{ summary.prayer_requests_followed }}</strong>
+            <small>{{ summary.interactions_completed }} rencontres réalisées</small>
+          </div>
+          <span class="kpi-trend">{{ summary.interactions_missed }} manquée{{ summary.interactions_missed > 1 ? 's' : '' }}</span>
+        </article>
+      </section>
+
+      <div class="dashboard-grid">
+        <div class="dashboard-main">
+          <section class="panel portfolio-panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Portefeuille</p>
+                <h2>Répartition des dossiers</h2>
+                <p class="panel-sub">Les statuts reflètent uniquement les dossiers auxquels vous avez accès.</p>
+              </div>
+              <span class="panel-meta">{{ dashboardTotalCases }} dossier{{ dashboardTotalCases > 1 ? 's' : '' }} suivi{{ dashboardTotalCases > 1 ? 's' : '' }}</span>
+            </div>
+            <div class="status-breakdown">
+              <div class="status-row" *ngFor="let row of dashboardStatusRows" [ngClass]="row.tone">
+                <span class="status-dot"></span>
+                <span class="status-name">{{ row.label }}</span>
+                <div class="status-bar"><span [style.width.%]="row.percent"></span></div>
+                <strong>{{ row.total }}</strong>
+              </div>
+              <p class="empty-inline" *ngIf="!dashboardStatusRows.length">Aucun dossier visible pour le moment.</p>
+            </div>
+            <div class="secondary-stats">
+              <span><b>{{ summary.interactions_completed }}</b> rencontres réalisées</span>
+              <span><b>{{ summary.interactions_missed }}</b> rencontres manquées</span>
+              <span><b>{{ summary.closed_cases }}</b> dossiers clôturés</span>
+            </div>
+          </section>
+
+          <section class="panel recent-panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">À suivre</p>
+                <h2>Dossiers récents</h2>
+              </div>
+              <button class="link-btn" type="button" *ngIf="can('pastoral.case.read')" (click)="openTab('cases')">
+                Tous les dossiers <svg class="icon"><use href="#i-arrow"></use></svg>
+              </button>
+            </div>
+            <div class="case-list compact" *ngIf="recentCases.length; else noRecentCases">
+              <a class="case-row" *ngFor="let item of recentCases" [routerLink]="['/pastoral/cases', item.id]">
+                <span class="avatar small">{{ caseInitials(item) }}</span>
+                <div class="case-row-copy">
+                  <strong>{{ item.title }}</strong>
+                  <span>{{ caseSubject(item) }} · {{ item.church_name }}</span>
+                </div>
+                <span class="status-pill" [ngClass]="statusTone(item.status)">{{ statusLabel(item.status) }}</span>
+                <span class="case-due" [class.overdue]="isPastDue(item.next_due_at)">
+                  {{ item.next_due_at ? formatShortDate(item.next_due_at) : 'Sans échéance' }}
+                </span>
+                <svg class="icon row-arrow"><use href="#i-chevron-right"></use></svg>
+              </a>
+            </div>
+            <ng-template #noRecentCases>
+              <div class="empty-state compact">
+                <svg class="icon"><use href="#i-file"></use></svg>
+                <strong>Aucun dossier récent</strong>
+                <span>Les dossiers accessibles apparaîtront ici pour garder le fil du suivi.</span>
+              </div>
+            </ng-template>
+          </section>
+        </div>
+
+        <aside class="dashboard-side">
+          <section class="panel priority-panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Priorités</p>
+                <h2>Vos prochaines actions</h2>
+              </div>
+              <span class="count-chip" *ngIf="priorityTasks.length">{{ priorityTasks.length }}</span>
+            </div>
+            <div class="task-mini-list" *ngIf="priorityTasks.length; else noPriorityTasks">
+              <a class="task-mini" *ngFor="let task of priorityTasks" [routerLink]="['/pastoral/cases', task.case]">
+                <span class="task-priority-dot" [ngClass]="priorityTone(task.priority)"></span>
+                <div>
+                  <strong>{{ task.title }}</strong>
+                  <span>{{ task.due_at ? formatShortDate(task.due_at) : 'Sans échéance' }}</span>
+                </div>
+                <span class="mini-tag" [class.overdue]="isPastDue(task.due_at)">
+                  {{ isPastDue(task.due_at) ? 'En retard' : 'À venir' }}
+                </span>
+              </a>
+            </div>
+            <ng-template #noPriorityTasks>
+              <p class="empty-inline">Aucune action en attente. Prenez un temps de respiration.</p>
+            </ng-template>
+            <button class="link-btn full" type="button" *ngIf="hasTaskAccess()" (click)="openTab('tasks')">
+              Voir mes tâches <svg class="icon"><use href="#i-arrow"></use></svg>
+            </button>
+          </section>
+
+          <section class="panel reminders-panel" *ngIf="notifications.length">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Rappels</p>
+                <h2>Présences à ne pas oublier</h2>
+              </div>
+              <span class="count-chip" *ngIf="unreadNotificationCount">{{ unreadNotificationCount }}</span>
+            </div>
+            <article class="reminder-row" *ngFor="let notification of notificationsPreview">
+              <span class="reminder-icon"><svg class="icon"><use href="#i-bell"></use></svg></span>
+              <div class="reminder-copy">
+                <strong>{{ notification.message }}</strong>
+                <small>{{ formatDateTime(notification.created_at) }}</small>
+              </div>
+              <div class="reminder-actions">
+                <a *ngIf="notification.case_id" [routerLink]="['/pastoral/cases', notification.case_id]">Ouvrir</a>
+                <button *ngIf="!notification.read_at" type="button" (click)="markRead(notification)">Lu</button>
+              </div>
+            </article>
+            <button class="link-btn full" type="button" (click)="showNotificationsModal = true">
+              Tous les rappels <svg class="icon"><use href="#i-arrow"></use></svg>
+            </button>
+          </section>
+
+          <section class="panel report-panel" *ngIf="can('pastoral.export')">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Rapport</p>
+                <h2>Exporter la période</h2>
+              </div>
+            </div>
+            <div class="date-range">
+              <label>Du<input type="date" [(ngModel)]="reportFrom" name="reportFrom"></label>
+              <label>Au<input type="date" [(ngModel)]="reportTo" name="reportTo"></label>
+            </div>
+            <button class="btn btn-secondary full" type="button" (click)="downloadReport()">
+              <svg class="icon"><use href="#i-file"></use></svg>Télécharger le CSV
+            </button>
+          </section>
+
+          <section class="privacy-card">
+            <span class="privacy-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
+            <div>
+              <strong>Un espace sous clé</strong>
+              <p>Chaque accès est limité par vos permissions. Les notes et comptes rendus restent confidentiels.</p>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </ng-container>
+
+    <div class="loading-state" *ngIf="!dashboard && loading">
+      <span class="spinner"></span>
+      Chargement de votre espace pastoral…
+    </div>
+  </ng-container>
+
+  <ng-container *ngIf="tab === 'cases'">
+    <div class="section-heading cases-heading">
+      <div>
+        <p class="eyebrow">Dossiers confidentiels</p>
+        <h2>Accompagner chaque histoire</h2>
+        <p class="section-sub">Retrouvez les situations suivies, les responsables et les prochaines échéances dans un même espace.</p>
+      </div>
+      <div class="section-actions">
+        <span class="section-count">{{ casePage?.count ?? 0 }} dossier{{ (casePage?.count ?? 0) > 1 ? 's' : '' }}</span>
+        <button class="btn btn-primary" type="button" *ngIf="can('pastoral.case.create')" (click)="openCaseForm()">
+          <svg class="icon"><use href="#i-plus"></use></svg>Nouveau dossier
+        </button>
+      </div>
+    </div>
+
+    <div class="panel list-toolbar" *ngIf="can('pastoral.case.read')">
+      <label class="search-field">
+        <svg class="icon"><use href="#i-search"></use></svg>
+        <input type="search" [(ngModel)]="caseSearch" name="caseSearch" placeholder="Rechercher un dossier, une personne…" aria-label="Rechercher un dossier" />
+      </label>
+      <div class="filter-chips" aria-label="Filtrer les dossiers par statut">
+        <button class="filter-chip" type="button" [class.active]="!caseStatusFilter" (click)="caseStatusFilter = ''">
+          Tous <span>{{ caseResults.length }}</span>
+        </button>
+        <button
+          class="filter-chip"
+          type="button"
+          *ngFor="let option of caseStatusFilters"
+          [class.active]="caseStatusFilter === option.value"
+          (click)="caseStatusFilter = option.value"
+        >
+          {{ option.label }} <span>{{ option.count }}</span>
+        </button>
+      </div>
+      <button class="link-btn" type="button" *ngIf="hasCaseFilters" (click)="resetCaseFilters()">Réinitialiser</button>
+    </div>
+
+    <div class="empty-state" *ngIf="!can('pastoral.case.read')">
+      <svg class="icon"><use href="#i-lock"></use></svg>
+      <strong>Consultation non autorisée</strong>
+      <span>Votre rôle ne permet pas de consulter la liste des dossiers pastoraux.</span>
+    </div>
+
+    <div class="case-directory" *ngIf="can('pastoral.case.read') && filteredCases.length">
+      <a
+        class="case-card"
+        *ngFor="let item of filteredCases"
+        [routerLink]="['/pastoral/cases', item.id]"
+        [attr.aria-label]="'Ouvrir le dossier ' + item.title"
+      >
+        <span class="case-card-accent" [ngClass]="statusTone(item.status)"></span>
+        <div class="case-card-main">
+          <span class="avatar">{{ caseInitials(item) }}</span>
+          <div class="case-card-copy">
+            <div class="case-card-top">
+              <span class="status-pill" [ngClass]="statusTone(item.status)">{{ statusLabel(item.status) }}</span>
+              <span class="sensitivity-pill" [ngClass]="sensitivityTone(item.sensitivity)">
+                <svg class="icon"><use href="#i-lock"></use></svg>{{ sensitivityLabel(item.sensitivity) }}
+              </span>
+            </div>
+            <h3>{{ item.title }}</h3>
+            <p>{{ caseSubject(item) }} · {{ item.church_name }}<span *ngIf="item.campus_name"> · {{ item.campus_name }}</span></p>
+            <div class="case-tags">
+              <span class="meta"><svg class="icon"><use href="#i-file"></use></svg>{{ item.category || 'Sans catégorie' }}</span>
+              <span class="meta"><svg class="icon"><use href="#i-user"></use></svg>{{ item.assigned_to_name || 'Non attribué' }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="case-card-side">
+          <span class="due-label" [class.overdue]="isPastDue(item.next_due_at)">
+            <svg class="icon"><use href="#i-clock"></use></svg>
+            {{ item.next_due_at ? formatShortDate(item.next_due_at) : 'Sans échéance' }}
+          </span>
+          <span class="case-arrow"><svg class="icon"><use href="#i-chevron-right"></use></svg></span>
+        </div>
+      </a>
+    </div>
+
+    <div class="empty-state" *ngIf="can('pastoral.case.read') && !filteredCases.length && !loading">
+      <svg class="icon"><use href="#i-search"></use></svg>
+      <strong>Aucun dossier à afficher</strong>
+      <span *ngIf="hasCaseFilters">Modifiez les filtres pour retrouver une situation suivie.</span>
+      <span *ngIf="!hasCaseFilters">Les dossiers accessibles apparaîtront ici dès leur création.</span>
+      <button type="button" *ngIf="hasCaseFilters" (click)="resetCaseFilters()">Réinitialiser les filtres</button>
+    </div>
+  </ng-container>
+
+  <ng-container *ngIf="tab === 'prayers'">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Espace de prière</p>
+        <h2>Porter ensemble</h2>
+        <p class="section-sub">Recueillez les demandes, protégez les identités et gardez trace du chemin parcouru.</p>
+      </div>
+      <div class="section-actions">
+        <span class="section-count">{{ prayers.length }} demande{{ prayers.length > 1 ? 's' : '' }}</span>
+        <button class="btn btn-primary" type="button" *ngIf="can('pastoral.prayer.create')" (click)="openPrayerForm()">
+          <svg class="icon"><use href="#i-plus"></use></svg>Nouvelle demande
+        </button>
+      </div>
+    </div>
+
+    <div class="panel list-toolbar" *ngIf="can('pastoral.prayer.read')">
+      <label class="search-field">
+        <svg class="icon"><use href="#i-search"></use></svg>
+        <input type="search" [(ngModel)]="prayerSearch" name="prayerSearch" placeholder="Rechercher une demande, une personne…" aria-label="Rechercher une demande de prière" />
+      </label>
+      <div class="filter-chips" aria-label="Filtrer les demandes par statut">
+        <button class="filter-chip" type="button" [class.active]="!prayerStatusFilter" (click)="prayerStatusFilter = ''">
+          Toutes <span>{{ prayers.length }}</span>
+        </button>
+        <button
+          class="filter-chip"
+          type="button"
+          *ngFor="let option of prayerStatusFilters"
+          [class.active]="prayerStatusFilter === option.value"
+          (click)="prayerStatusFilter = option.value"
+        >
+          {{ option.label }} <span>{{ option.count }}</span>
+        </button>
+      </div>
+      <button class="link-btn" type="button" *ngIf="hasPrayerFilters" (click)="resetPrayerFilters()">Réinitialiser</button>
+    </div>
+
+    <div class="empty-state" *ngIf="!can('pastoral.prayer.read')">
+      <svg class="icon"><use href="#i-lock"></use></svg>
+      <strong>Consultation non autorisée</strong>
+      <span>Votre rôle ne permet pas de consulter les demandes de prière.</span>
+    </div>
+
+    <div class="prayer-grid" *ngIf="can('pastoral.prayer.read') && filteredPrayers.length">
+      <article class="prayer-card" *ngFor="let prayer of filteredPrayers" [ngClass]="prayerStatusTone(prayer.status)">
+        <header>
+          <div class="prayer-subject">
+            <span class="prayer-icon"><svg class="icon"><use href="#i-heart"></use></svg></span>
+            <div>
+              <strong>{{ prayer.is_anonymous ? 'Demande anonyme' : (prayer.subject_name || 'Sujet protégé') }}</strong>
+              <span>{{ prayer.church_name }} · {{ formatDateTime(prayer.created_at) }}</span>
+            </div>
+          </div>
+          <span class="status-pill" [ngClass]="prayerStatusTone(prayer.status)">{{ prayerStatusLabel(prayer.status) }}</span>
+        </header>
+        <p class="prayer-content">{{ prayer.content }}</p>
+        <footer>
+          <span class="privacy-note">
+            <svg class="icon"><use href="#i-lock"></use></svg>
+            {{ prayer.is_anonymous ? 'Identité protégée' : 'Suivi confidentiel' }}
+          </span>
+          <div class="card-actions">
+            <button *ngIf="can('pastoral.prayer.update')" type="button" (click)="openPrayerStatus(prayer)">Mettre à jour</button>
+            <button *ngIf="can('pastoral.prayer.share')" type="button" (click)="openPrayerShare(prayer)">Partager</button>
+          </div>
+        </footer>
+      </article>
+    </div>
+
+    <div class="empty-state" *ngIf="can('pastoral.prayer.read') && !filteredPrayers.length && !loading">
+      <svg class="icon"><use href="#i-heart"></use></svg>
+      <strong>Aucune demande à afficher</strong>
+      <span *ngIf="hasPrayerFilters">Modifiez les filtres pour retrouver une demande.</span>
+      <span *ngIf="!hasPrayerFilters">Les demandes de prière accessibles apparaîtront ici.</span>
+      <button type="button" *ngIf="hasPrayerFilters" (click)="resetPrayerFilters()">Réinitialiser les filtres</button>
+    </div>
+  </ng-container>
+
+  <ng-container *ngIf="tab === 'tasks'">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Actions de suivi</p>
+        <h2>Mes tâches</h2>
+        <p class="section-sub">Vos prochaines actions pastorales, classées pour ne pas perdre le fil.</p>
+      </div>
+      <div class="section-actions">
+        <span class="section-count">{{ filteredTasks.length }} action{{ filteredTasks.length > 1 ? 's' : '' }} affichée{{ filteredTasks.length > 1 ? 's' : '' }}</span>
+      </div>
+    </div>
+
+    <div class="panel list-toolbar">
+      <label class="search-field">
+        <svg class="icon"><use href="#i-search"></use></svg>
+        <input type="search" [(ngModel)]="taskSearch" name="taskSearch" placeholder="Rechercher une action…" aria-label="Rechercher une tâche" />
+      </label>
+      <div class="filter-chips" aria-label="Filtrer les tâches par statut">
+        <button class="filter-chip" type="button" [class.active]="!taskStatusFilter" (click)="taskStatusFilter = ''">
+          Toutes <span>{{ tasks.length }}</span>
+        </button>
+        <button
+          class="filter-chip"
+          type="button"
+          *ngFor="let option of taskStatusFilters"
+          [class.active]="taskStatusFilter === option.value"
+          (click)="taskStatusFilter = option.value"
+        >
+          {{ option.label }} <span>{{ option.count }}</span>
+        </button>
+      </div>
+      <button class="link-btn" type="button" *ngIf="hasTaskFilters" (click)="resetTaskFilters()">Réinitialiser</button>
+    </div>
+
+    <div class="task-board" *ngIf="filteredTasks.length">
+      <article
+        class="task-card"
+        *ngFor="let task of filteredTasks"
+        [ngClass]="taskAccentTone(task)"
+        [class.overdue]="isPastDue(task.due_at) && task.status !== 'DONE' && task.status !== 'CANCELLED'"
+      >
+        <div class="task-card-main">
+          <span class="task-status-mark"><svg class="icon"><use href="#i-check-square"></use></svg></span>
+          <div class="task-copy">
+            <div class="task-heading">
+              <h3>{{ task.title }}</h3>
+              <span class="status-pill" [ngClass]="taskStatusTone(task.status)">{{ taskStatusLabel(task.status) }}</span>
+              <span class="priority-pill" [ngClass]="priorityTone(task.priority)">{{ priorityLabel(task.priority) }}</span>
+            </div>
+            <p>{{ task.description || 'Aucune description complémentaire.' }}</p>
+            <div class="task-meta">
+              <span><svg class="icon"><use href="#i-user"></use></svg>{{ task.assigned_to_name || 'Non attribué' }}</span>
+              <span [class.overdue]="isPastDue(task.due_at)"><svg class="icon"><use href="#i-clock"></use></svg>{{ task.due_at ? formatDateTime(task.due_at) : 'Sans échéance' }}</span>
+              <span><svg class="icon"><use href="#i-file"></use></svg><a [routerLink]="['/pastoral/cases', task.case]">Ouvrir le dossier</a></span>
+            </div>
+          </div>
+        </div>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          *ngIf="can('pastoral.task.manage') && task.status !== 'DONE' && task.status !== 'CANCELLED'"
+          (click)="openTaskCompletion(task)"
+        >
+          <svg class="icon"><use href="#i-check-circle"></use></svg>Marquer terminée
+        </button>
+      </article>
+    </div>
+
+    <div class="empty-state" *ngIf="!filteredTasks.length && !loading">
+      <svg class="icon"><use href="#i-check-circle"></use></svg>
+      <strong>Aucune tâche à afficher</strong>
+      <span *ngIf="hasTaskFilters">Modifiez les filtres pour retrouver une action.</span>
+      <span *ngIf="!hasTaskFilters">Les actions qui vous sont attribuées apparaîtront ici.</span>
+      <button type="button" *ngIf="hasTaskFilters" (click)="resetTaskFilters()">Réinitialiser les filtres</button>
+    </div>
+  </ng-container>
+
+  <ng-container *ngIf="tab === 'workflow' && workflow">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Cadre de travail</p>
+        <h2>Workflow &amp; conservation</h2>
+        <p class="section-sub">Définissez les étapes de l’accompagnement, les transitions autorisées et la durée de conservation.</p>
+      </div>
+      <div class="section-actions">
+        <span class="readonly-chip" *ngIf="!can('pastoral.workflow.manage')">
+          <svg class="icon"><use href="#i-lock"></use></svg>Lecture seule
+        </span>
+      </div>
+    </div>
+
+    <form (ngSubmit)="saveWorkflow()">
+      <div class="workflow-grid">
+        <section class="panel workflow-card wide">
+          <div class="panel-head">
+            <div>
+              <h3>Statuts du dossier</h3>
+              <p>Chaque statut est proposé dans le cycle de vie d’un dossier.</p>
+            </div>
+            <span class="count-chip">{{ workflowStatusPreview.length }}</span>
+          </div>
+          <div class="status-preview" *ngIf="workflowStatusPreview.length">
+            <span class="status-pill" *ngFor="let status of workflowStatusPreview" [ngClass]="statusTone(status.code)">{{ status.label }}</span>
+          </div>
+          <label class="field">
+            <span>Configuration JSON</span>
+            <textarea name="statuses" [(ngModel)]="workflowStatuses" rows="6" [readonly]="!can('pastoral.workflow.manage')"></textarea>
+          </label>
+        </section>
+
+        <section class="panel workflow-card">
+          <div class="panel-head">
+            <div>
+              <h3>Transitions autorisées</h3>
+              <p>Une paire « source&gt;cible » par ligne.</p>
+            </div>
+          </div>
+          <label class="field">
+            <span>Parcours</span>
+            <textarea name="transitions" [(ngModel)]="workflowTransitions" rows="7" [readonly]="!can('pastoral.workflow.manage')"></textarea>
+          </label>
+        </section>
+
+        <section class="panel workflow-card">
+          <div class="panel-head">
+            <div>
+              <h3>Types d’interaction</h3>
+              <p>Rencontres, appels, visites et messages proposés aux équipes.</p>
+            </div>
+            <span class="count-chip">{{ workflowInteractionPreview.length }}</span>
+          </div>
+          <div class="status-preview" *ngIf="workflowInteractionPreview.length">
+            <span class="status-pill tone-blue" *ngFor="let kind of workflowInteractionPreview">{{ kind.label }}</span>
+          </div>
+          <label class="field">
+            <span>Configuration JSON</span>
+            <textarea name="interactionKinds" [(ngModel)]="workflowInteractionKinds" rows="6" [readonly]="!can('pastoral.workflow.manage')"></textarea>
+          </label>
+        </section>
+
+        <section class="panel workflow-card wide workflow-settings">
+          <div class="panel-head">
+            <div>
+              <h3>Conservation &amp; alertes</h3>
+              <p>Les durées sont indicatives et ne déclenchent pas de suppression automatique.</p>
+            </div>
+            <span class="readonly-chip" *ngIf="!can('pastoral.workflow.manage')">
+              <svg class="icon"><use href="#i-lock"></use></svg>Lecture seule
+            </span>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Conservation (jours)</span>
+              <input name="retention" type="number" min="1" [(ngModel)]="retentionDays" [readonly]="!can('pastoral.workflow.manage')" />
+            </label>
+            <label class="field">
+              <span>Archivage après clôture (jours)</span>
+              <input name="archiveAfter" type="number" min="1" [(ngModel)]="archiveAfterDays" [readonly]="!can('pastoral.workflow.manage')" />
+            </label>
+            <label class="field">
+              <span>Seuil d’alerte non attribué (jours)</span>
+              <input name="unassignedAfter" type="number" min="1" [(ngModel)]="unassignedAlertAfterDays" [readonly]="!can('pastoral.workflow.manage')" />
+            </label>
+            <label class="check-row">
+              <input type="checkbox" name="blockClose" [(ngModel)]="blockCloseWithOpenItems" [disabled]="!can('pastoral.workflow.manage')" />
+              Bloquer la clôture s’il reste des actions ouvertes
+            </label>
+            <div class="workflow-save" *ngIf="can('pastoral.workflow.manage')">
+              <button class="btn btn-primary" type="submit" [disabled]="saving">
+                <svg class="icon"><use href="#i-check-circle"></use></svg>{{ saving ? 'Enregistrement…' : 'Enregistrer le workflow' }}
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </form>
+  </ng-container>
+
+  <div class="empty-state" *ngIf="tab === 'workflow' && !workflow && !loading">
+    <svg class="icon"><use href="#i-shield"></use></svg>
+    <strong>Workflow indisponible</strong>
+    <span>Le cadre de travail n’a pas pu être chargé pour votre organisation.</span>
+  </div>
+
+  <div class="care-modal-backdrop" *ngIf="showCaseForm" (click)="closeCaseForm()">
+    <form class="care-modal case-modal" (ngSubmit)="createCase()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="case-modal-title">
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-icon"><svg class="icon"><use href="#i-file"></use></svg></span>
+          <div>
+            <p class="eyebrow">Nouveau dossier</p>
+            <h2 id="case-modal-title">Ouvrir un accompagnement</h2>
+          </div>
+        </div>
+        <button class="modal-close" type="button" (click)="closeCaseForm()" aria-label="Fermer">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <p class="modal-intro">Créez un espace de suivi confidentiel. Seules les personnes autorisées pourront consulter ce dossier.</p>
+        <label class="field full">
+          <span>Titre du dossier *</span>
+          <input name="title" [(ngModel)]="caseForm.title" required maxlength="200" placeholder="Ex. Accompagnement après une épreuve familiale" [disabled]="caseDuplicates.length > 0" />
+        </label>
+        <div class="form-grid">
+          <label class="field">
+            <span>Église *</span>
+            <select name="church" [(ngModel)]="caseForm.church_id" required (ngModelChange)="onCaseChurchChange()" [disabled]="caseDuplicates.length > 0">
+              <option value="">Sélectionner</option>
+              <option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Campus</span>
+            <select name="campus" [(ngModel)]="caseForm.campus_id" [disabled]="caseDuplicates.length > 0">
+              <option value="">Non précisé</option>
+              <option *ngFor="let campus of campusesForCase" [value]="campus.campus_id">{{ campus.name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Type de sujet</span>
+            <select name="subjectType" [(ngModel)]="caseForm.subjectType" (ngModelChange)="onCaseSubjectTypeChange()" [disabled]="caseDuplicates.length > 0">
+              <option value="member">Membre</option>
+              <option value="person">Personne</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Sujet *</span>
+            <select name="subject" [(ngModel)]="caseForm.subject_id" required [disabled]="caseDuplicates.length > 0">
+              <option value="">Sélectionner</option>
+              <option *ngFor="let subject of subjectOptions" [value]="subject.id">{{ subjectName(subject) }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Catégorie</span>
+            <input name="category" [(ngModel)]="caseForm.category" maxlength="100" placeholder="Famille, deuil, santé…" [disabled]="caseDuplicates.length > 0" />
+          </label>
+          <label class="field">
+            <span>Sensibilité</span>
+            <select name="sensitivity" [(ngModel)]="caseForm.sensitivity" [disabled]="caseDuplicates.length > 0">
+              <option value="STANDARD">Standard</option>
+              <option value="SENSITIVE">Sensible</option>
+              <option value="HIGHLY_SENSITIVE">Très sensible</option>
+            </select>
+          </label>
+        </div>
+        <div class="privacy-note-box">
+          <svg class="icon"><use href="#i-lock"></use></svg>
+          <p><strong>Confidentialité :</strong> le dossier et ses notes seront visibles uniquement par les personnes autorisées sur cette église.</p>
+        </div>
+        <div class="duplicate-alert" *ngIf="caseDuplicates.length">
+          <div>
+            <svg class="icon"><use href="#i-alert"></use></svg>
+            <strong>Un accompagnement existe déjà</strong>
+          </div>
+          <ul>
+            <li *ngFor="let duplicate of caseDuplicates">
+              {{ duplicate.title }} <span>{{ statusLabel(duplicate.status) }}</span>
+            </li>
+          </ul>
+          <p>Vérifiez qu’il ne s’agit pas de la même situation avant de créer un nouveau dossier.</p>
+        </div>
+      </div>
+      <footer class="modal-actions">
+        <button class="btn btn-secondary" type="button" (click)="closeCaseForm()">Annuler</button>
+        <button class="btn btn-primary" type="submit" [disabled]="saving || (!caseFormReady && !caseDuplicates.length)">
+          {{ saving ? 'Vérification…' : (caseDuplicates.length ? 'Créer malgré tout' : 'Créer le dossier') }}
+        </button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="care-modal-backdrop" *ngIf="showPrayerForm" (click)="closePrayerForm()">
+    <form class="care-modal prayer-modal" (ngSubmit)="createPrayer()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="prayer-modal-title">
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-icon"><svg class="icon"><use href="#i-heart"></use></svg></span>
+          <div>
+            <p class="eyebrow">Espace de prière</p>
+            <h2 id="prayer-modal-title">Nouvelle demande de prière</h2>
+          </div>
+        </div>
+        <button class="modal-close" type="button" (click)="closePrayerForm()" aria-label="Fermer">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <p class="modal-intro">Recueillez la demande avec respect. Une demande anonyme ne sera liée à aucune identité.</p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Église *</span>
+            <select name="prayerChurch" [(ngModel)]="prayerForm.church_id" required (ngModelChange)="onPrayerChurchChange()">
+              <option value="">Sélectionner</option>
+              <option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option>
+            </select>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" name="anonymous" [(ngModel)]="prayerForm.is_anonymous" />
+            Demande anonyme
+          </label>
+          <ng-container *ngIf="!prayerForm.is_anonymous">
+            <label class="field">
+              <span>Type de sujet</span>
+              <select name="prayerSubjectType" [(ngModel)]="prayerForm.subjectType" (ngModelChange)="onPrayerSubjectTypeChange()">
+                <option value="member">Membre</option>
+                <option value="person">Personne</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Sujet *</span>
+              <select name="prayerSubject" [(ngModel)]="prayerForm.subject_id" required>
+                <option value="">Sélectionner</option>
+                <option *ngFor="let subject of prayerSubjectOptions" [value]="subject.id">{{ subjectName(subject) }}</option>
+              </select>
+            </label>
+          </ng-container>
+          <label class="field full">
+            <span>Demande *</span>
+            <textarea name="prayerContent" [(ngModel)]="prayerForm.content" required rows="5" placeholder="Que souhaitez-vous confier à la prière ?"></textarea>
+          </label>
+        </div>
+        <div class="privacy-note-box">
+          <svg class="icon"><use href="#i-lock"></use></svg>
+          <p>La demande sera visible uniquement dans le périmètre pastoral autorisé.</p>
+        </div>
+      </div>
+      <footer class="modal-actions">
+        <button class="btn btn-secondary" type="button" (click)="closePrayerForm()">Annuler</button>
+        <button class="btn btn-primary" type="submit" [disabled]="saving || !prayerFormReady">
+          {{ saving ? 'Enregistrement…' : 'Enregistrer la demande' }}
+        </button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="care-modal-backdrop" *ngIf="showPrayerStatusModal && prayerStatusTarget" (click)="closePrayerStatus()">
+    <form class="care-modal narrow" (ngSubmit)="submitPrayerStatus()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="prayer-status-title">
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-icon"><svg class="icon"><use href="#i-repeat"></use></svg></span>
+          <div>
+            <p class="eyebrow">Suivi de la demande</p>
+            <h2 id="prayer-status-title">Mettre à jour le statut</h2>
+          </div>
+        </div>
+        <button class="modal-close" type="button" (click)="closePrayerStatus()" aria-label="Fermer">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <p class="modal-intro">{{ prayerStatusTarget.is_anonymous ? 'Demande anonyme' : (prayerStatusTarget.subject_name || 'Demande de prière') }} · {{ prayerStatusTarget.church_name }}</p>
+        <label class="field">
+          <span>Nouveau statut</span>
+          <select name="prayerStatus" [(ngModel)]="prayerStatusValue">
+            <option *ngFor="let option of prayerStatusOptions" [value]="option.value">{{ option.label }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Motif du changement *</span>
+          <textarea name="prayerStatusReason" [(ngModel)]="prayerStatusReason" required rows="3" placeholder="Ex. La personne a été visitée et souhaite poursuivre le suivi."></textarea>
+        </label>
+      </div>
+      <footer class="modal-actions">
+        <button class="btn btn-secondary" type="button" (click)="closePrayerStatus()">Annuler</button>
+        <button class="btn btn-primary" type="submit" [disabled]="saving || !prayerStatusReason.trim()">
+          {{ saving ? 'Enregistrement…' : 'Mettre à jour' }}
+        </button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="care-modal-backdrop" *ngIf="showPrayerShareModal && prayerShareTarget" (click)="closePrayerShare()">
+    <form class="care-modal narrow" (ngSubmit)="submitPrayerShare()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="prayer-share-title">
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-icon"><svg class="icon"><use href="#i-link"></use></svg></span>
+          <div>
+            <p class="eyebrow">Partage sécurisé</p>
+            <h2 id="prayer-share-title">Partager la demande</h2>
+          </div>
+        </div>
+        <button class="modal-close" type="button" (click)="closePrayerShare()" aria-label="Fermer">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <p class="modal-intro">Indiquez l’identifiant du compte autorisé à consulter cette demande. La personne doit avoir accès à l’église concernée.</p>
+        <label class="field">
+          <span>Identifiant utilisateur *</span>
+          <input name="prayerShareUser" type="number" min="1" [(ngModel)]="prayerShareUserId" required />
+        </label>
+        <div class="privacy-note-box">
+          <svg class="icon"><use href="#i-shield"></use></svg>
+          <p>Le partage est nominatif. Il peut être retiré ultérieurement par une personne autorisée.</p>
+        </div>
+      </div>
+      <footer class="modal-actions">
+        <button class="btn btn-secondary" type="button" (click)="closePrayerShare()">Annuler</button>
+        <button class="btn btn-primary" type="submit" [disabled]="saving || !prayerShareUserId">
+          {{ saving ? 'Partage…' : 'Partager la demande' }}
+        </button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="care-modal-backdrop" *ngIf="showTaskCompletionModal && taskCompletionTarget" (click)="closeTaskCompletion()">
+    <form class="care-modal narrow" (ngSubmit)="submitTaskCompletion()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="task-complete-title">
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span>
+          <div>
+            <p class="eyebrow">Action de suivi</p>
+            <h2 id="task-complete-title">Marquer la tâche terminée</h2>
+          </div>
+        </div>
+        <button class="modal-close" type="button" (click)="closeTaskCompletion()" aria-label="Fermer">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <p class="modal-intro">{{ taskCompletionTarget.title }}</p>
+        <label class="field">
+          <span>Motif de clôture *</span>
+          <textarea name="taskCompletionReason" [(ngModel)]="taskCompletionReason" required rows="3" placeholder="Ex. La personne a été contactée et l’action est terminée."></textarea>
+        </label>
+      </div>
+      <footer class="modal-actions">
+        <button class="btn btn-secondary" type="button" (click)="closeTaskCompletion()">Annuler</button>
+        <button class="btn btn-primary" type="submit" [disabled]="saving || !taskCompletionReason.trim()">
+          {{ saving ? 'Enregistrement…' : 'Marquer terminée' }}
+        </button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="care-modal-backdrop" *ngIf="showNotificationsModal" (click)="showNotificationsModal = false">
+    <section class="care-modal notifications-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="notifications-title">
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span class="modal-icon"><svg class="icon"><use href="#i-bell"></use></svg></span>
+          <div>
+            <p class="eyebrow">Rappels pastoraux</p>
+            <h2 id="notifications-title">Ne pas perdre le fil</h2>
+          </div>
+        </div>
+        <button class="modal-close" type="button" (click)="showNotificationsModal = false" aria-label="Fermer">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="notification-list" *ngIf="notifications.length; else noNotifications">
+          <article class="notification-item" *ngFor="let notification of notifications" [class.unread]="!notification.read_at">
+            <span class="notification-icon"><svg class="icon"><use href="#i-bell"></use></svg></span>
+            <div class="notification-copy">
+              <strong>{{ notification.message }}</strong>
+              <span>{{ formatDateTime(notification.created_at) }}</span>
+            </div>
+            <div class="notification-actions">
+              <a *ngIf="notification.case_id" [routerLink]="['/pastoral/cases', notification.case_id]" (click)="showNotificationsModal = false">Ouvrir</a>
+              <button *ngIf="!notification.read_at" type="button" (click)="markRead(notification)">Marquer lu</button>
+            </div>
+          </article>
+        </div>
+        <ng-template #noNotifications>
+          <div class="empty-state compact">
+            <svg class="icon"><use href="#i-bell"></use></svg>
+            <strong>Aucun rappel en attente</strong>
+            <span>Les prochaines échéances et attributions apparaîtront ici.</span>
+          </div>
+        </ng-template>
+      </div>
+      <footer class="modal-actions">
+        <button class="btn btn-secondary" type="button" (click)="showNotificationsModal = false">Fermer</button>
+      </footer>
+    </section>
+  </div>
+</main>

@@ -32,10 +32,10 @@ export class AttendanceService {
     return this.http.get<AttendanceMember[]>(`${this.apiUrl}/members/`, { params });
   }
 
-  listSessions(filters: { status?: string; from?: string; to?: string } = {}): Observable<AttendancePage<AttendanceSession>> {
+  listSessions(filters: { status?: string; from?: string; to?: string; church_id?: string; limit?: number; offset?: number } = {}): Observable<AttendancePage<AttendanceSession>> {
     let params = new HttpParams();
     Object.entries(filters).forEach(([key, value]) => {
-      if (value) params = params.set(key, value);
+      if (value !== undefined && value !== null && value !== '') params = params.set(key, String(value));
     });
     return this.http.get<AttendancePage<AttendanceSession>>(`${this.apiUrl}/sessions/`, { params });
   }

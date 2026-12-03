@@ -3,7 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
-import { finalize, switchMap } from 'rxjs';
+import { finalize, of, switchMap } from 'rxjs';
 import { OrganizationSummary } from '../../../core/models/auth';
 import { AuthService } from '../../../core/services/auth.service';
 import { TenantService } from '../../../core/services/tenant.service';
@@ -53,6 +53,10 @@ import { TenantService } from '../../../core/services/tenant.service';
           <p class="subtitle">Entrez vos identifiants pour continuer.</p>
 
           <p class="error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p>
+          <p class="info" *ngIf="infoMessage" role="status">{{ infoMessage }}</p>
+          <p class="info" *ngIf="!locked && remainingAttempts > 0" role="status">
+            Il vous reste {{ remainingAttempts }} tentative(s) avant le blocage de votre compte.
+          </p>
 
           <form *ngIf="organizations.length" (ngSubmit)="chooseOrganization()">
             <label><span>Organisation</span><select [(ngModel)]="selectedOrganizationId" name="organization" required><option value="">Choisir une organisation</option><option *ngFor="let organization of organizations" [value]="organization.tenant_id">{{ organization.name }} · {{ organization.role }}</option></select></label>
@@ -70,8 +74,8 @@ import { TenantService } from '../../../core/services/tenant.service';
               <input formControlName="password" type="password" placeholder="••••••••" />
             </label>
 
-            <button type="submit" [disabled]="form.invalid || loading">
-              {{ loading ? 'Connexion...' : 'Se connecter' }}
+            <button type="submit" [disabled]="form.invalid || loading || locked">
+              {{ locked ? 'Compte bloqué' : (loading ? 'Connexion...' : 'Se connecter') }}
             </button>
           </form>
 
@@ -185,6 +189,7 @@ import { TenantService } from '../../../core/services/tenant.service';
       button:hover { background: #1F6B52; }
       button:disabled { opacity: .65; cursor: wait; }
       .error { margin: 0 0 14px; padding: 9px 11px; border: 1px solid #F1C9C7; border-radius: 6px; background: #FFF4F3; color: #d14343; font-size: .82rem; }
+      .info { margin: 0 0 14px; padding: 9px 11px; border: 1px solid #b6d9cd; border-radius: 6px; background: #f0faf6; color: #1f6b52; font-size: .82rem; }
       .auth-links { display: flex; justify-content: space-between; gap: 12px; margin: 18px 0 0; font-size: .8rem; }
       .auth-links a { color: #2A8768; font-weight: 600; text-decoration: none; }
       @media (max-width: 900px) {
@@ -203,6 +208,9 @@ export class LoginComponent implements OnInit {
   });
   loading = false;
   errorMessage = '';
+  infoMessage = '';
+  remainingAttempts = 0;
+  locked = false;
   organizations: OrganizationSummary[] = [];
   selectedOrganizationId = '';
 
@@ -238,13 +246,18 @@ export class LoginComponent implements OnInit {
 
     this.loading = true;
     this.errorMessage = '';
+    this.infoMessage = '';
 
     this.authService
       .login(this.form.value as { username: string; password: string })
-      .pipe(switchMap(() => this.authService.me()))
+      .pipe(switchMap((response) => response.confirmation_required ? of(null) : this.authService.me()))
       .pipe(finalize(() => (this.loading = false)))
       .subscribe({
         next: (user) => {
+          if (!user) {
+            this.router.navigateByUrl('/confirm-super-admin-login');
+            return;
+          }
           this.organizations = user.organizations ?? [];
           if (user.is_superuser) {
             this.router.navigateByUrl('/admin');
@@ -255,7 +268,23 @@ export class LoginComponent implements OnInit {
             this.errorMessage = 'Aucune église ne vous est associée. Contactez le superadministrateur pour obtenir un accès.';
           }
         },
-        error: (error) => (this.errorMessage = error.error?.detail ?? 'Identifiants invalides.'),
+        error: (error) => {
+          const detail = error.error?.detail ?? 'Identifiants invalides.';
+          const remaining = error.error?.remaining_attempts;
+          this.locked = error.error?.locked === true;
+          const retryAfter = error.error?.retry_after ?? 0;
+          if (this.locked) {
+            const minutes = Math.ceil(retryAfter / 60) || 1;
+            this.remainingAttempts = 0;
+            this.errorMessage = `Compte bloqué après trop de tentatives échouées. Réessayez dans ${minutes} minute(s).`;
+          } else if (remaining !== undefined) {
+            this.remainingAttempts = remaining;
+            this.errorMessage = `${detail} Il vous reste ${remaining} tentative(s) avant le blocage de votre compte.`;
+          } else {
+            this.remainingAttempts = 0;
+            this.errorMessage = detail;
+          }
+        },
       });
   }
 

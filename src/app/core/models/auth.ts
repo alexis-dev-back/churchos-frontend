@@ -11,8 +11,16 @@ export interface RegisterRequest {
 
 export interface AuthTokens {
   access: string;
-  refresh: string;
+  refresh?: string;
   user_id?: string | number;
+}
+
+export interface LoginResponse extends Partial<AuthTokens> {
+  confirmation_required?: boolean;
+  detail?: string;
+  locked?: boolean;
+  remaining_attempts?: number;
+  retry_after?: number;
 }
 
 export interface OrganizationSummary {

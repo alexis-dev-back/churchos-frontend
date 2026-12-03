@@ -1,37 +1,46 @@
-<button *ngIf="open" type="button" class="sidebar-backdrop" aria-label="Fermer le menu" (click)="closeSidebar.emit()"></button>
+<button *ngIf="open" type="button" class="sidebar-overlay show" aria-label="Fermer le menu" (click)="closeSidebar.emit()"></button>
 <aside class="sidebar" [class.open]="open">
-  <div class="brand-block">
-    <div class="brand-mark">+</div>
-    <div class="brand-text">
-      <div class="brand-name">ChurchOS</div>
-      <div class="brand-subtitle">Gestion d'église</div>
+  <div class="brand">
+    <div class="brand-mark">✝</div>
+    <div>
+      <span class="brand-name">churchos</span>
+      <span class="brand-sub">Gestion d'église</span>
     </div>
   </div>
 
-  <nav class="main-nav" aria-label="Navigation principale">
-    <ng-container *ngFor="let item of visibleNavItems; let i = index">
-      <div class="nav-group-title" *ngIf="isSectionStart(i)">{{ item.section }}</div>
-      <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.path === '/dashboard' }" class="nav-item" [attr.aria-label]="item.label" (click)="closeSidebar.emit()">
-        <span class="nav-icon">{{ item.icon }}</span><span>{{ item.label }}</span>
+  <div class="org-switcher" [attr.aria-label]="activeChurchName ? 'Église active' : 'Organisation active'">
+    <img *ngIf="churchLogoUrl; else organizationInitials" class="org-logo" [src]="churchLogoUrl" [alt]="churchLogoAlt" />
+    <ng-template #organizationInitials><span class="org-avatar">{{ orgInitials }}</span></ng-template>
+    <div class="org-copy">
+      <strong>{{ displayName }}</strong>
+      <small>{{ activeChurchName ? 'Église active' : 'Organisation active' }}</small>
+    </div>
+    <svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+  </div>
+
+  <nav class="nav" aria-label="Navigation principale">
+    <ng-container *ngFor="let item of visibleNavItems; let i = index; trackBy: trackByPath">
+      <p class="nav-label" *ngIf="isSectionStart(i)">{{ item.section }}</p>
+      <a
+        [routerLink]="item.path"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: !!item.exact }"
+        class="nav-item"
+        [attr.aria-label]="item.label"
+        (click)="closeSidebar.emit()">
+        <svg class="icon" aria-hidden="true"><use [attr.href]="'#' + item.icon"></use></svg>
+        <span class="nav-copy">{{ item.label }}</span>
+        <span class="nav-badge" *ngIf="item.badge">{{ item.badge }}</span>
       </a>
     </ng-container>
   </nav>
 
-  <div class="admin-section" *ngIf="showSuperAdminLink">
-    <div class="nav-group-title">Plateforme</div>
-    <nav class="admin-nav" aria-label="Superadministration">
-      <a routerLink="/admin" routerLinkActive="active" class="nav-item admin-item" (click)="closeSidebar.emit()"><span class="nav-icon">S</span><span>Superadministration</span></a>
-    </nav>
-  </div>
-
-  <div class="admin-section" *ngIf="showAdminItems">
-    <div class="nav-group-title">Organisation</div>
-    <nav class="admin-nav" aria-label="Administration">
-      <a *ngFor="let item of adminItems" [routerLink]="item.path" routerLinkActive="active" class="nav-item admin-item" (click)="closeSidebar.emit()">
-        <span class="nav-icon">{{ item.icon }}</span>
-        <span>{{ item.label }}</span>
-      </a>
-    </nav>
-  </div>
-
+  <a class="sidebar-footer" routerLink="/profile" aria-label="Mon profil" (click)="closeSidebar.emit()">
+    <span class="avatar">{{ userInitials }}</span>
+    <div class="meta">
+      <strong>{{ userName }}</strong>
+      <small>{{ roleLabel }}</small>
+    </div>
+    <svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+  </a>
 </aside>

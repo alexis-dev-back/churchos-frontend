@@ -304,7 +304,7 @@
                   <td>
                     <div class="row-actions">
                       <button class="row-action" type="button">👁</button>
-                      <button class="row-action" type="button">✎</button>
+                      <button *ngIf="user.organization_id && user.role === 'admin'" class="row-action" type="button" title="Associer une église" (click)="openUserChurch(user)">Église</button>
                     </div>
                   </td>
                 </tr>
@@ -636,17 +636,25 @@
     <div class="form-grid">
       <div class="field">
         <label>Organisation</label>
-        <select formControlName="tenant_id">
+        <select formControlName="tenant_id" (change)="onAccountOrganizationChange()">
           <option value="">Aucune (compte plateforme)</option>
           <option *ngFor="let org of organizations" [value]="org.tenant_id">{{ org.name }}</option>
         </select>
       </div>
       <div class="field">
         <label>Rôle</label>
-        <select formControlName="role">
+        <select formControlName="role" (change)="onAccountRoleChange()">
           <option value="admin">Administrateur</option>
           <option value="member">Membre</option>
         </select>
+      </div>
+      <div class="field full" *ngIf="accountForm.controls.tenant_id.value && accountForm.controls.role.value === 'admin'">
+        <label>Église de l’administrateur *</label>
+        <select formControlName="church_id">
+          <option value="">Sélectionner une église</option>
+          <option *ngFor="let church of accountChurches" [value]="church.church_id">{{ church.name }}</option>
+        </select>
+        <small *ngIf="!accountChurches.length">Créez d’abord une église active dans cette organisation.</small>
       </div>
       <div class="field"><label>Nom d'utilisateur *</label><input formControlName="username" /></div>
       <div class="field"><label>Email *</label><input type="email" formControlName="email" /></div>
@@ -654,7 +662,28 @@
     </div>
     <div class="actions">
       <button class="btn btn-secondary btn-sm" type="button" (click)="userModal = false">Annuler</button>
-      <button class="btn btn-primary btn-sm" [disabled]="accountForm.invalid || saving">Créer le compte</button>
+      <button class="btn btn-primary btn-sm" [disabled]="accountForm.invalid || saving || !accountChurchValid">Créer le compte</button>
+    </div>
+  </form>
+</div>
+
+<div class="modal-backdrop" *ngIf="userChurchModal" (click)="userChurchModal = false">
+  <form class="modal" [formGroup]="userChurchForm" (ngSubmit)="assignUserChurch()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <h2>Rattacher un administrateur à une église</h2>
+    <p>{{ selectedUserForChurch?.username }} · {{ selectedUserForChurch?.organization }}</p>
+    <div class="form-grid">
+      <div class="field full">
+        <label>Église *</label>
+        <select formControlName="church_id">
+          <option value="">Sélectionner une église</option>
+          <option *ngFor="let church of userChurchOptions" [value]="church.church_id">{{ church.name }}</option>
+        </select>
+        <small *ngIf="!userChurchOptions.length">Aucune église active dans cette organisation.</small>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-secondary btn-sm" type="button" (click)="userChurchModal = false">Annuler</button>
+      <button class="btn btn-primary btn-sm" [disabled]="userChurchForm.invalid || saving || !userChurchOptions.length">Enregistrer</button>
     </div>
   </form>
 </div>

@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { finalize, forkJoin } from 'rxjs';
+import { catchError, finalize, forkJoin, of } from 'rxjs';
 import { AttendanceAlert, AttendanceCampus, AttendanceChurch, AttendanceManagerContext, AttendanceMember, AttendancePolicy, AttendanceSession, AttendanceSessionType, AttendanceWeeklyReport, ExpectedParticipant, MemberAttendanceHistory } from '../../core/models/attendance';
 import { ChurchStructure } from '../../core/models/ministry-tribe';
 import { AttendanceService } from '../../core/services/attendance.service';
@@ -11,192 +11,7 @@ import { MinistryTribeService } from '../../core/services/ministry-tribe.service
   standalone: true,
   selector: 'app-attendance',
   imports: [CommonModule, FormsModule, ReactiveFormsModule],
-  template: `
-    <main class="attendance-page">
-      <header class="page-heading">
-        <div><p class="eyebrow">SUIVI DES PARTICIPATIONS</p><h1>Présence et assiduité</h1><p>Planifiez les séances, pointez les participants et consultez les résultats.</p></div>
-        <button class="primary" type="button" (click)="showCreate = !showCreate">{{ showCreate ? 'Fermer' : 'Nouvelle séance' }}</button>
-      </header>
-      <p class="message error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</p>
-      <p class="message success" *ngIf="successMessage" role="status">{{ successMessage }}</p>
-
-      <section class="metrics" aria-label="Statistiques hebdomadaires">
-        <article><span>Séances planifiées</span><strong>{{ report?.sessions?.planned ?? countStatus('PLANNED') }}</strong></article>
-        <article><span>Séances réalisées</span><strong>{{ report?.sessions?.closed ?? countStatus('CLOSED') }}</strong></article>
-        <article><span>Présences</span><strong>{{ report?.attendance?.present ?? '-' }}</strong></article>
-        <article><span>Assiduité</span><strong>{{ report ? (report.attendance.attendance_rate + '%') : '-' }}</strong></article>
-      </section>
-
-      <nav class="attendance-tabs" aria-label="Sections de présence">
-        <button type="button" [class.active]="activeView === 'sessions'" (click)="activeView = 'sessions'">Séances et pointage</button>
-        <button type="button" [class.active]="activeView === 'reports'" (click)="activeView = 'reports'; loadReport()">Rapports</button>
-        <button type="button" [class.active]="activeView === 'alerts'" (click)="activeView = 'alerts'; loadAlerts()">Alertes et règles</button>
-      </nav>
-
-      <ng-container *ngIf="activeView === 'sessions'">
-      <section class="create-card" *ngIf="showCreate">
-        <div class="section-heading"><h2>Créer une séance</h2><button class="secondary" *ngIf="isOrganizationAdmin" type="button" (click)="showTypeForm = !showTypeForm">{{ showTypeForm ? 'Fermer types' : 'Gérer les types' }}</button></div>
-        <section class="type-create" *ngIf="showTypeForm">
-          <h3>Nouveau type de séance</h3>
-          <form [formGroup]="typeForm" (ngSubmit)="createType()">
-            <div class="form-grid">
-              <label>Nom du type<input formControlName="name" placeholder="Ex. Culte général" /></label>
-              <label>Population par défaut<select formControlName="population_rule"><option value="ALL_MEMBERS">Tous les membres actifs</option><option value="MANUAL">Sélection manuelle</option><option *ngIf="isOrganizationAdmin" value="MINISTRY">Ministère</option><option *ngIf="isOrganizationAdmin" value="TRIBE">Tribu</option></select></label>
-              <label>Tolérance par défaut (minutes)<input type="number" min="0" max="240" formControlName="tolerance_minutes" /></label>
-            </div>
-            <div class="form-actions"><button class="primary" type="submit" [disabled]="typeForm.invalid || saving">Enregistrer le type</button></div>
-          </form>
-        </section>
-        <form [formGroup]="form" (ngSubmit)="createSession()">
-          <div class="form-grid">
-            <label>Intitulé<input formControlName="title" placeholder="Ex. Culte du dimanche" /></label>
-            <label>Type de séance<select formControlName="session_type_id"><option value="">Séance ponctuelle</option><option *ngFor="let type of sessionTypes" [value]="type.id">{{ type.name }}</option></select></label>
-            <label *ngIf="!churchSelectionFixed">Église<select formControlName="church_id"><option value="">Choisir une église</option><option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option></select></label>
-            <label>Campus (facultatif)<select formControlName="campus_id"><option value="">Tous les campus</option><option *ngFor="let campus of selectedCampuses" [value]="campus.campus_id">{{ campus.name }}</option></select></label>
-            <label>Début<input type="datetime-local" formControlName="starts_at" /></label>
-            <label>Fin<input type="datetime-local" formControlName="ends_at" /></label>
-            <label>Population attendue<select formControlName="population_rule"><option value="">Selon le type</option><option value="ALL_MEMBERS">Tous les membres actifs</option><option value="MANUAL">Sélection manuelle</option><option *ngIf="isOrganizationAdmin" value="MINISTRY">Ministère</option><option *ngIf="isOrganizationAdmin" value="TRIBE">Tribu</option></select></label>
-            <label *ngIf="isOrganizationAdmin && effectivePopulationRule === 'MINISTRY'">Ministère<select formControlName="ministry_id"><option value="">Choisir</option><option *ngFor="let item of ministries" [value]="item.id">{{ item.name }}</option></select></label>
-            <label *ngIf="isOrganizationAdmin && effectivePopulationRule === 'TRIBE'">Tribu<select formControlName="tribe_id"><option value="">Choisir</option><option *ngFor="let item of tribes" [value]="item.id">{{ item.name }}</option></select></label>
-            <label>Tolérance (minutes)<input type="number" min="0" max="240" formControlName="tolerance_minutes" /></label>
-            <label>Récurrence<select formControlName="recurrence_frequency"><option value="NONE">Aucune</option><option value="WEEKLY">Hebdomadaire (8 semaines)</option><option value="MONTHLY">Mensuelle (8 semaines)</option></select></label>
-          </div>
-          <fieldset *ngIf="effectivePopulationRule === 'MANUAL'"><legend>Membres attendus</legend><label class="member-choice" *ngFor="let member of churchMembers"><input type="checkbox" [checked]="selectedMemberIds.includes(member.id)" (change)="toggleMember(member.id, $event)" /> {{ member.first_name }} {{ member.last_name }}</label><p class="hint" *ngIf="!churchMembers.length">Choisissez d’abord une église ayant des membres actifs.</p></fieldset>
-          <fieldset><legend>Méthodes de pointage</legend><label class="check"><input type="checkbox" [checked]="methods.includes('MANUAL')" (change)="toggleMethod('MANUAL', $event)" /> Manuel</label><label class="check"><input type="checkbox" [checked]="methods.includes('LIST')" (change)="toggleMethod('LIST', $event)" /> Sur liste</label><label class="check"><input type="checkbox" [checked]="methods.includes('QR')" (change)="toggleMethod('QR', $event)" /> QR Code</label><label class="check"><input type="checkbox" [checked]="methods.includes('SELF')" (change)="toggleMethod('SELF', $event)" /> Auto-pointage</label></fieldset>
-          <p class="hint">La liste des membres éligibles est figée à la création. Les séances récurrentes sont générées avec une limite de huit semaines.</p>
-          <div class="form-actions"><button class="secondary" type="button" (click)="showCreate = false">Annuler</button><button class="primary" type="submit" [disabled]="form.invalid || saving">Créer et figer la liste</button></div>
-        </form>
-      </section>
-
-      <div class="session-workspace">
-        <section class="session-table-panel">
-          <div class="session-filters">
-            <label class="session-filter">Statut
-              <select [value]="statusFilter" (change)="loadSessions()"><option value="">Tous</option><option value="PLANNED">Planifiées</option><option value="IN_PROGRESS">En cours</option><option value="CLOSED">Clôturées</option><option value="CANCELLED">Annulées</option></select>
-            </label>
-            <button class="session-filter-reset" type="button" (click)="resetSessionFilters()">☷ Filtres</button>
-          </div>
-          <p class="muted" *ngIf="loading">Chargement…</p>
-          <div class="table-wrap" (scroll)="closeMenuOnScroll()">
-            <table class="session-table" aria-label="Liste des séances">
-              <thead>
-                <tr>
-                  <th class="check-column"><input type="checkbox" aria-label="Sélectionner toutes les séances affichées" [checked]="allSessionsVisibleSelected" (change)="toggleVisibleSessionSelection($event)" /></th>
-                  <th class="number-column">N°</th>
-                  <th class="sortable" (click)="sortBySession('title')"><span>Titre</span><span class="sort-chevrons" aria-hidden="true"><i [class.active]="sessionSortField === 'title' && sessionSortDirection === 'asc'">⌃</i><i [class.active]="sessionSortField === 'title' && sessionSortDirection === 'desc'">⌄</i></span></th>
-                  <th class="sortable" (click)="sortBySession('type')"><span>Type</span><span class="sort-chevrons" aria-hidden="true"><i [class.active]="sessionSortField === 'type' && sessionSortDirection === 'asc'">⌃</i><i [class.active]="sessionSortField === 'type' && sessionSortDirection === 'desc'">⌄</i></span></th>
-                  <th class="sortable" (click)="sortBySession('location')"><span>Lieu</span><span class="sort-chevrons" aria-hidden="true"><i [class.active]="sessionSortField === 'location' && sessionSortDirection === 'asc'">⌃</i><i [class.active]="sessionSortField === 'location' && sessionSortDirection === 'desc'">⌄</i></span></th>
-                  <th class="sortable" (click)="sortBySession('starts_at')"><span>Prochaine séance</span><span class="sort-chevrons" aria-hidden="true"><i [class.active]="sessionSortField === 'starts_at' && sessionSortDirection === 'asc'">⌃</i><i [class.active]="sessionSortField === 'starts_at' && sessionSortDirection === 'desc'">⌄</i></span></th>
-                  <th class="sortable" (click)="sortBySession('status')"><span>Statut</span><span class="sort-chevrons" aria-hidden="true"><i [class.active]="sessionSortField === 'status' && sessionSortDirection === 'asc'">⌃</i><i [class.active]="sessionSortField === 'status' && sessionSortDirection === 'desc'">⌄</i></span></th>
-                  <th>Présences</th>
-                  <th class="actions-column">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let session of pagedSessions; let i = index; trackBy: trackBySessionId" (click)="selectSession(session)">
-                  <td class="check-column"><input type="checkbox" [attr.aria-label]="'Sélectionner ' + session.title" [checked]="selectedSessionIds.has(session.id)" (click)="$event.stopPropagation()" (change)="toggleSessionSelection(session.id, $event)" /></td>
-                  <td class="number-column"><span class="session-number">#{{ sessionRangeStart + i }}</span></td>
-                  <td><strong>{{ session.title }}</strong></td>
-                  <td>{{ session.session_type_name || 'Ponctuelle' }}</td>
-                  <td>{{ session.church_name || session.campus_name || '—' }}</td>
-                  <td>{{ session.starts_at | date:'dd/MM/yyyy HH:mm' }}</td>
-                  <td><span class="session-status" [attr.data-status]="session.status">{{ statusLabel(session.status) }}</span></td>
-                  <td>{{ session.present_count }} / {{ session.expected_count }}</td>
-                  <td class="actions-column">
-                    <div class="context-wrap">
-                      <button type="button" class="context-trigger" aria-label="Actions séance" (click)="toggleMenu(session.id, $event)"><span></span><span></span><span></span></button>
-                      <div class="context-menu" *ngIf="openMenuId === session.id" [style.top.px]="menuPosition.top" [style.left.px]="menuPosition.left" (click)="$event.stopPropagation()">
-                        <button type="button" (click)="viewSessionDetails(session)">Voir les détails</button>
-                        <button type="button" *ngIf="session.status === 'PLANNED'" (click)="transition(session, 'open')">Ouvrir le pointage</button>
-                        <button type="button" *ngIf="session.status === 'PLANNED'" (click)="transition(session, 'close')">Clôturer</button>
-                        <button type="button" *ngIf="session.status === 'PLANNED' || session.status === 'IN_PROGRESS'" (click)="transition(session, 'cancel')">Annuler</button>
-                        <button type="button" *ngIf="session.status === 'IN_PROGRESS'" (click)="transition(session, 'close')">Clôturer</button>
-                        <button type="button" *ngIf="session.status === 'CANCELLED'" (click)="transition(session, 'open')">Restaurer</button>
-                        <button type="button" class="danger" *ngIf="session.status === 'CLOSED'" (click)="archiveSession(session)">Archiver</button>
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-                <tr *ngIf="!pagedSessions.length"><td colspan="9" class="empty">{{ loading ? 'Chargement…' : 'Aucune séance ne correspond aux filtres.' }}</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <footer class="session-table-footer"><span>Affichage de {{ sessionRangeStart }} à {{ sessionRangeEnd }} sur {{ filteredSessions.length }} séances</span><div class="session-pagination"><button type="button" aria-label="Page précédente" [disabled]="sessionPageIndex === 0" (click)="changeSessionPage(-1)">‹</button><button *ngFor="let page of visibleSessionPages" type="button" [class.current-page]="page === sessionPageIndex" (click)="goToSessionPage(page)">{{ page + 1 }}</button><span class="page-ellipsis" *ngIf="sessionPageCount > 5">…</span><button *ngIf="sessionPageCount > 5" type="button" [class.current-page]="sessionPageIndex === sessionPageCount - 1" (click)="goToSessionPage(sessionPageCount - 1)">{{ sessionPageCount }}</button><button type="button" aria-label="Page suivante" [disabled]="sessionPageIndex + 1 >= sessionPageCount" (click)="changeSessionPage(1)">›</button></div></footer>
-        </section>
-        <section class="participant-panel" *ngIf="selectedSession as session">
-          <div class="participant-heading">
-            <div>
-              <p class="eyebrow">{{ statusLabel(session.status) }}</p>
-              <h2>{{ session.title }}</h2>
-              <p>{{ session.starts_at | date:'fullDate' }} · {{ session.starts_at | date:'shortTime' }} – {{ session.ends_at | date:'shortTime' }}</p>
-            </div>
-            <div class="actions" *ngIf="session.status !== 'CANCELLED' && !session.event_occurrence">
-              <button class="primary" *ngIf="session.status === 'PLANNED'" (click)="transition(session, 'open')">Ouvrir le pointage</button>
-              <button class="primary" *ngIf="session.status === 'IN_PROGRESS'" (click)="transition(session, 'close')">Clôturer</button>
-              <button class="secondary" *ngIf="session.status === 'PLANNED' || session.status === 'IN_PROGRESS'" (click)="transition(session, 'cancel')">Annuler</button>
-            </div>
-          </div>
-          <div class="roster-summary"><span><strong>{{ session.expected_count }}</strong> attendu(s)</span><span><strong>{{ session.present_count }}</strong> présent(s)</span><span>Tolérance <strong>{{ session.tolerance_minutes }} min</strong></span><span class="methods">Pointage : {{ session.allowed_methods.join(', ') }}</span></div>
-          <form class="visitor-form" *ngIf="session.status === 'PLANNED' && !session.event_occurrence" [formGroup]="visitorForm" (ngSubmit)="addVisitor(session)">
-            <strong>Ajouter un visiteur ponctuel ou réutilisable</strong>
-            <input formControlName="first_name" placeholder="Prénom" aria-label="Prénom du visiteur" />
-            <input formControlName="last_name" placeholder="Nom" aria-label="Nom du visiteur" />
-            <input formControlName="phone" placeholder="Téléphone (facultatif)" aria-label="Téléphone du visiteur" />
-            <label class="check"><input type="checkbox" formControlName="reusable" /> Fiche réutilisable</label>
-            <button class="secondary" type="submit" [disabled]="visitorForm.invalid">Ajouter</button>
-          </form>
-          <div class="add-member" *ngIf="session.status === 'PLANNED' && !session.event_occurrence">
-            <label>Ajouter un membre actif<select [(ngModel)]="memberToAdd" [ngModelOptions]="{standalone:true}"><option value="">Sélectionner un membre</option><option *ngFor="let member of availableMembers" [value]="member.id">{{ member.first_name }} {{ member.last_name }}</option></select></label>
-            <button class="secondary" type="button" [disabled]="!memberToAdd" (click)="addExpectedMember(session)">Ajouter à la liste</button>
-          </div>
-          <div class="roster">
-            <div class="roster-head"><span>Participant</span><span>État</span><span>Heure</span><span>Méthode</span><span>Actions</span></div>
-            <div class="roster-row" *ngFor="let participant of participants">
-              <span class="person"><span class="avatar">{{ initials(participant) }}</span><span><strong>{{ participant.first_name }} {{ participant.last_name }}</strong><small>{{ participant.is_visitor ? 'Visiteur' : 'Membre' }}</small></span></span>
-              <span><span class="record-status" *ngIf="participant.attendance" [attr.data-status]="participant.attendance.status">{{ attendanceLabel(participant.attendance.status) }}</span><span class="muted" *ngIf="!participant.attendance">Non pointé</span></span>
-              <span class="muted">{{ participant.attendance?.checked_in_at ? (participant.attendance!.checked_in_at | date:'HH:mm:ss') : '—' }}</span>
-              <span class="muted">{{ participant.attendance?.method || '—' }}</span>
-              <div class="participant-actions">
-                <button type="button" *ngIf="session.status === 'IN_PROGRESS' && !session.event_occurrence && !participant.attendance && participant.expected_for_absence" [disabled]="!canListCheckIn(session)" (click)="checkIn(session, participant)">Pointer</button>
-                <button type="button" *ngIf="participant.attendance?.status === 'ABSENT'" (click)="submitExcuse(participant)">Soumettre une justification</button>
-                <ng-container *ngFor="let excuse of participant.attendance?.excuses ?? []">
-                  <span class="excuse-state" *ngIf="excuse.status !== 'PENDING'">{{ excuse.status === 'APPROVED' ? 'Justification approuvée' : 'Justification refusée' }}</span>
-                  <button type="button" *ngIf="excuse.status === 'PENDING'" (click)="decideExcuse(excuse.id, true)">Valider</button>
-                  <button type="button" *ngIf="excuse.status === 'PENDING'" (click)="decideExcuse(excuse.id, false)">Refuser</button>
-                </ng-container>
-                <button type="button" *ngIf="(participant.attendance?.status === 'PRESENT' || participant.attendance?.status === 'LATE')" (click)="earlyDeparture(participant)">Départ anticipé</button>
-                <button type="button" (click)="correctAttendance(participant)">Corriger</button>
-              </div>
-              <button class="history-button" type="button" *ngIf="participant.member_id" (click)="loadMemberHistory(participant)">Historique</button>
-              <div class="history-list" *ngIf="historyMemberId === participant.member_id"><span *ngFor="let item of memberHistory">{{ item.starts_at | date:'dd/MM/yy' }} · {{ item.session_title }} · {{ item.attendance ? attendanceLabel(item.attendance.status) : 'Non pointé' }}</span></div>
-            </div>
-            <p class="empty" *ngIf="participants.length === 0">La liste attendue est vide.</p>
-          </div>
-          <p class="hint" *ngIf="session.event_occurrence">Cette séance est liée à une occurrence Événements ; le pointage événementiel reste sa source canonique.</p>
-        </section>
-        <section class="participant-panel blank" *ngIf="!selectedSession"><div><span class="blank-mark">✓</span><h2>Choisissez une séance</h2><p>Le détail, les participants attendus et le pointage s’afficheront ici.</p></div></section>
-      </div>
-      </ng-container>
-
-      <section class="report-panel" *ngIf="activeView === 'reports'">
-        <div class="section-heading"><div><h2>Rapport de présence</h2><p>Calculé à partir des séances clôturées ; les absences excusées restent isolées.</p></div><div class="date-filters"><label *ngIf="churches.length && !churchSelectionFixed">Église<select [(ngModel)]="reportChurchId" [ngModelOptions]="{standalone:true}"><option *ngIf="isOrganizationAdmin" value="">Toutes les églises</option><option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option></select></label><label>Du<input type="date" [(ngModel)]="reportStart" [ngModelOptions]="{standalone:true}" /></label><label>Au<input type="date" [(ngModel)]="reportEnd" [ngModelOptions]="{standalone:true}" /></label><button class="primary" type="button" (click)="loadReport()" [disabled]="!isOrganizationAdmin && !reportChurchId">Afficher</button></div></div>
-        <div class="report-grid" *ngIf="report"><article><span>Séances clôturées</span><strong>{{ report.sessions.closed }}</strong></article><article><span>Attendus</span><strong>{{ report.attendance.expected }}</strong></article><article><span>Présents</span><strong>{{ report.attendance.present }}</strong></article><article><span>Absents</span><strong>{{ report.attendance.absent }}</strong></article><article><span>Excusés</span><strong>{{ report.attendance.excused }}</strong></article><article><span>Retards</span><strong>{{ report.attendance.late }}</strong></article><article><span>Départs anticipés</span><strong>{{ report.attendance.early_departure }}</strong></article><article><span>Taux de présence</span><strong>{{ report.attendance.attendance_rate }}%</strong></article></div>
-        <p class="hint">Le taux utilise présents, retards et départs anticipés rapportés aux présences attendues pour les séances clôturées. La période affichée exclut les séances annulées et en cours.</p>
-      </section>
-
-      <section class="report-panel" *ngIf="activeView === 'alerts'">
-        <div class="section-heading"><div><h2>Alertes d’assiduité</h2><p>Les alertes sont des signaux de suivi pastoral, jamais des sanctions automatiques.</p></div><button class="secondary" type="button" (click)="loadAlerts()">Actualiser</button></div>
-        <div class="alert-row" *ngFor="let alert of alerts"><div><strong>{{ alert.member_name }}</strong><small>{{ alertLabel(alert.rule_key) }} · {{ alert.created_at | date:'medium' }}</small><small *ngIf="alert.trigger_detail['rate'] !== undefined">Taux : {{ alert.trigger_detail['rate'] }}%</small><small *ngIf="alert.trigger_detail['count'] !== undefined">Absences consécutives : {{ alert.trigger_detail['count'] }}</small></div><span class="status" [attr.data-status]="alert.status">{{ alertStatusLabel(alert.status) }}</span><div class="actions"><button class="secondary" *ngIf="alert.status === 'NEW'" (click)="alertAction(alert, 'seen')">Marquer consultée</button><button class="secondary" *ngIf="alert.status === 'NEW' || alert.status === 'SEEN'" (click)="alertAction(alert, 'take')">Prendre en charge</button><button class="primary" *ngIf="alert.status !== 'RESOLVED'" (click)="resolveAlert(alert)">Résoudre / noter</button></div></div>
-        <p class="empty" *ngIf="alerts.length === 0">Aucune alerte active ou résolue.</p>
-        <section class="policy-card" *ngIf="isOrganizationAdmin">
-          <h3>Règles par église</h3>
-          <label *ngIf="!churchSelectionFixed">Église<select [(ngModel)]="policyChurchId" [ngModelOptions]="{standalone:true}" (change)="loadPolicy()"><option value="">Choisir une église</option><option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option></select></label>
-          <div class="policy-fields" *ngIf="policyChurchId"><label>Absences consécutives<input type="number" min="1" [(ngModel)]="policy.consecutive_absences" [ngModelOptions]="{standalone:true}" /></label><label>Taux minimal (%)<input type="number" min="0" max="100" [(ngModel)]="policy.minimum_attendance_rate" [ngModelOptions]="{standalone:true}" /></label><label>Période (semaines)<input type="number" min="1" [(ngModel)]="policy.observation_weeks" [ngModelOptions]="{standalone:true}" /></label><label>Évaluation<select [(ngModel)]="policy.evaluation_frequency" [ngModelOptions]="{standalone:true}"><option value="DAILY">Quotidienne</option><option value="WEEKLY">Hebdomadaire</option></select></label><label class="check"><input type="checkbox" [(ngModel)]="policy.count_excused_absences" [ngModelOptions]="{standalone:true}" /> Inclure les absences excusées</label><button class="primary" type="button" (click)="savePolicy()">Enregistrer les règles</button></div>
-          <p class="hint">Valeurs par défaut : 3 absences, 60 %, 8 semaines et exclusion des absences excusées. L’évaluation s’effectue à la consultation des alertes ou via la commande planifiée.</p>
-        </section>
-      </section>
-    </main>
-  `,
+  templateUrl: './attendance.component.html',
 })
 export class AttendanceComponent implements OnInit {
   sessions: AttendanceSession[] = [];
@@ -214,13 +29,24 @@ export class AttendanceComponent implements OnInit {
   report: AttendanceWeeklyReport | null = null;
   selectedSession: AttendanceSession | null = null;
   selectedCampuses: AttendanceCampus[] = [];
-  activeView: 'sessions' | 'reports' | 'alerts' = 'sessions';
+  activeView: 'overview' | 'sessions' | 'reports' | 'alerts' = 'overview';
   statusFilter = '';
   methods = ['MANUAL', 'LIST'];
   selectedMemberIds: string[] = [];
   memberToAdd = '';
   showCreate = false;
   showTypeForm = false;
+
+  /* ---- Presence overview / pointage state ---- */
+  selectedDate = this.dateKey(new Date());
+  pageChurchId = '';
+  rosterSearch = '';
+  rosterFilter: 'ALL' | 'PRESENT' | 'LATE' | 'ABSENT' | 'UNMARKED' = 'ALL';
+  participantPageIndex = 0;
+  readonly participantPageSize = 7;
+  showParticipantTools = false;
+  participantModalOpen = false;
+  activeParticipant: ExpectedParticipant | null = null;
 
   /* ---- Session dense table state ---- */
   openMenuId: string | null = null;
@@ -336,27 +162,35 @@ export class AttendanceComponent implements OnInit {
     this.isOrganizationAdmin = context.is_organization_admin;
     this.churchSelectionFixed = context.church_selection_fixed;
     forkJoin({
-      sessions: this.attendance.listSessions(),
+      sessions: this.attendance.listSessions({ limit: 100 }),
       members: this.attendance.listMembers(),
       types: this.attendance.listTypes(),
       policies: this.attendance.listPolicies(),
+      alerts: this.attendance.listAlerts().pipe(catchError(() => of([]))),
     }).subscribe({
-      next: ({ sessions, members, types, policies }) => {
+      next: ({ sessions, members, types, policies, alerts }) => {
         this.churches = context.churches;
         this.campuses = context.campuses;
         this.sessions = sessions.results;
         this.members = members;
         this.sessionTypes = types.results;
+        this.alerts = alerts;
         this.policyChurchId = context.default_church_id ?? this.churches[0]?.church_id ?? '';
+        this.pageChurchId = this.churchSelectionFixed
+          ? this.policyChurchId
+          : this.isOrganizationAdmin ? '' : this.policyChurchId;
         this.reportChurchId = this.churchSelectionFixed
           ? this.policyChurchId
           : this.isOrganizationAdmin ? '' : this.policyChurchId;
         if (context.default_church_id && this.churchSelectionFixed) {
           this.form.controls['church_id'].setValue(context.default_church_id);
+        } else if (this.churches.length === 1) {
+          this.form.controls['church_id'].setValue(this.churches[0].church_id);
         }
         const savedPolicy = policies.find((item) => item.church === this.policyChurchId);
         if (savedPolicy) this.policy = this.policyValues(savedPolicy);
-        if (this.sessions.length) this.selectSession(this.sessions[0]);
+        const preferred = this.preferredSession(this.sessions);
+        if (preferred) this.selectSession(preferred);
         this.attendance.report(this.dateKey(start), this.dateKey(end), this.reportChurchId || undefined).subscribe({
           next: (report) => this.report = report,
           error: (error) => this.showError(error),
@@ -368,16 +202,24 @@ export class AttendanceComponent implements OnInit {
 
   loadSessions(): void {
     this.loading = true;
-    this.attendance.listSessions({ status: this.statusFilter || undefined }).pipe(
+    this.attendance.listSessions({
+      status: this.statusFilter || undefined,
+      church_id: this.pageChurchId || undefined,
+      limit: 100,
+    }).pipe(
       finalize(() => this.loading = false),
     ).subscribe({
       next: (page) => {
+        const previousId = this.selectedSession?.id;
         this.sessions = page.results;
-        if (this.selectedSession) {
-          this.selectedSession = this.sessions.find((session) => session.id === this.selectedSession?.id) ?? null;
+        this.sessionPageIndex = Math.min(this.sessionPageIndex, Math.max(0, this.sessionPageCount - 1));
+        let selected = previousId ? this.sessions.find((session) => session.id === previousId) : undefined;
+        selected = selected ?? this.preferredSession(this.sessions) ?? undefined;
+        if (selected) this.selectSession(selected);
+        else {
+          this.selectedSession = null;
+          this.participants = [];
         }
-        if (this.selectedSession) this.selectSession(this.selectedSession);
-        else this.participants = [];
       },
       error: (error) => this.showError(error),
     });
@@ -385,8 +227,16 @@ export class AttendanceComponent implements OnInit {
 
   selectSession(session: AttendanceSession): void {
     this.selectedSession = session;
+    this.participantPageIndex = 0;
+    this.participantModalOpen = false;
+    this.activeParticipant = null;
     this.attendance.expected(session.id).subscribe({
-      next: (participants) => this.participants = participants,
+      next: (participants) => {
+        this.participants = participants;
+        if (this.activeParticipant) {
+          this.activeParticipant = participants.find((participant) => participant.id === this.activeParticipant?.id) ?? null;
+        }
+      },
       error: (error) => this.showError(error),
     });
   }
@@ -433,6 +283,7 @@ export class AttendanceComponent implements OnInit {
           ? `${result.generated_sessions.length} séances ont été créées et leurs listes figées.`
           : 'La séance et sa liste attendue ont été créées.';
         this.showCreate = false;
+        this.selectedDate = this.dateKey(new Date(result.session.starts_at));
         this.loadSessions();
         this.selectSession(result.session);
       },
@@ -519,6 +370,7 @@ export class AttendanceComponent implements OnInit {
     this.attendance.removeExpectedParticipant(session.id, participant.id, reason).subscribe({
       next: () => {
         this.successMessage = 'Membre retiré de la liste avec un motif tracé.';
+        this.closeParticipantModal();
         this.selectSession(session);
         this.loadSessions();
       },
@@ -533,6 +385,7 @@ export class AttendanceComponent implements OnInit {
     this.attendance.submitExcuse(participant.attendance.id, reason).subscribe({
       next: () => {
         this.successMessage = 'Justification transmise pour validation.';
+        this.closeParticipantModal();
         if (this.selectedSession) this.selectSession(this.selectedSession);
       },
       error: (error) => this.showError(error),
@@ -555,6 +408,7 @@ export class AttendanceComponent implements OnInit {
     this.attendance.earlyDeparture(participant.attendance.id, reason).subscribe({
       next: () => {
         this.successMessage = 'Départ anticipé enregistré.';
+        this.closeParticipantModal();
         if (this.selectedSession) this.selectSession(this.selectedSession);
       },
       error: (error) => this.showError(error),
@@ -570,6 +424,7 @@ export class AttendanceComponent implements OnInit {
     this.attendance.correctAttendance(participant.attendance.id, nextStatus, reason).subscribe({
       next: () => {
         this.successMessage = 'Statut corrigé et historique conservé.';
+        this.closeParticipantModal();
         if (this.selectedSession) this.selectSession(this.selectedSession);
       },
       error: (error) => this.showError(error),
@@ -621,6 +476,7 @@ export class AttendanceComponent implements OnInit {
     this.attendance.checkIn(session.id, participant.id, 'LIST').subscribe({
       next: () => {
         this.successMessage = `${participant.first_name} ${participant.last_name} a été pointé(e).`;
+        this.closeParticipantModal();
         this.selectSession(session);
         this.loadSessions();
       },
@@ -726,10 +582,587 @@ export class AttendanceComponent implements OnInit {
     return `${participant.first_name.charAt(0)}${participant.last_name.charAt(0)}`.toUpperCase();
   }
 
+  /* ---- Presence overview getters ---- */
+  get selectedChurchName(): string {
+    return this.churches.find((church) => church.church_id === this.pageChurchId)?.name ?? 'Toutes les églises';
+  }
+
+  get heroSession(): AttendanceSession | null {
+    return this.selectedSession ?? this.preferredSession(this.sessions);
+  }
+
+  private preferredSession(list: AttendanceSession[]): AttendanceSession | null {
+    if (!list.length) return null;
+    const current = list.find((session) => session.status === 'IN_PROGRESS');
+    if (current) return current;
+    const now = Date.now();
+    const upcoming = list
+      .filter((session) => session.status === 'PLANNED' && new Date(session.starts_at).getTime() >= now)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+    if (upcoming) return upcoming;
+    const day = list
+      .filter((session) => this.dateKey(this.parseDate(session.starts_at)) === this.selectedDate)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    return day[0] ?? list[0] ?? null;
+  }
+
+  get daySessions(): AttendanceSession[] {
+    return this.sessions
+      .filter((session) => this.dateKey(this.parseDate(session.starts_at)) === this.selectedDate)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  }
+
+  get displaySessions(): AttendanceSession[] {
+    const day = this.daySessions;
+    if (day.length) return day.slice(0, 3);
+    const now = Date.now();
+    const upcoming = this.sessions
+      .filter((session) => session.status === 'IN_PROGRESS' || (session.status === 'PLANNED' && new Date(session.starts_at).getTime() >= now))
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    return (upcoming.length ? upcoming : [...this.sessions].sort((a, b) => a.starts_at.localeCompare(b.starts_at))).slice(0, 3);
+  }
+
+  get sessionListTitle(): string {
+    if (this.daySessions.length) return 'Séances du jour';
+    const now = Date.now();
+    const hasUpcoming = this.sessions.some((session) => session.status === 'IN_PROGRESS' || (session.status === 'PLANNED' && new Date(session.starts_at).getTime() >= now));
+    return hasUpcoming ? 'Prochaines séances' : 'Dernières séances';
+  }
+
+  get sessionListEyebrow(): string {
+    return this.daySessions.length ? this.selectedDateLongLabel : 'À venir';
+  }
+
+  get displayExpectedCount(): number {
+    return this.displaySessions.reduce((total, session) => total + session.expected_count, 0);
+  }
+
+  get dayPresentCount(): number {
+    return this.daySessions.reduce((total, session) => total + session.present_count, 0);
+  }
+
+  get dayExpectedCount(): number {
+    return this.daySessions.reduce((total, session) => total + session.expected_count, 0);
+  }
+
+  get focusRate(): number {
+    if (this.report) return Math.round(Number(this.report.attendance.attendance_rate));
+    const expected = this.dayExpectedCount;
+    return expected ? Math.round(this.dayPresentCount * 100 / expected) : 0;
+  }
+
+  get reportRateLabel(): string {
+    if (!this.report) return '0';
+    const value = Number(this.report.attendance.attendance_rate);
+    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  }
+
+  get nextSession(): AttendanceSession | null {
+    const now = Date.now();
+    const upcoming = this.sessions
+      .filter((session) => session.status === 'PLANNED' && new Date(session.starts_at).getTime() >= now)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    return upcoming[0] ?? this.sessions.find((session) => session.status === 'PLANNED') ?? null;
+  }
+
+  get activeAlerts(): AttendanceAlert[] {
+    return this.alerts.filter((alert) => alert.status !== 'RESOLVED');
+  }
+
+  get activeAlertCount(): number {
+    return this.activeAlerts.length;
+  }
+
+  get visibleAlerts(): AttendanceAlert[] {
+    return this.activeAlerts.slice(0, 3);
+  }
+
+  get weekSessions(): AttendanceSession[] {
+    const start = this.startOfWeek(this.parseDate(this.selectedDate));
+    const end = new Date(start);
+    end.setDate(start.getDate() + 7);
+    return this.sessions.filter((session) => {
+      const date = this.parseDate(session.starts_at);
+      return date >= start && date < end;
+    });
+  }
+
+  get weekRate(): number {
+    const expected = this.weekSessions.reduce((total, session) => total + session.expected_count, 0);
+    const present = this.weekSessions.reduce((total, session) => total + session.present_count, 0);
+    return expected ? Math.round(present * 100 / expected) : 0;
+  }
+
+  get weeklyBars(): Array<{ label: string; rate: number; current: boolean }> {
+    const labels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+    const monday = this.startOfWeek(this.parseDate(this.selectedDate));
+    return labels.map((label, index) => {
+      const day = new Date(monday);
+      day.setDate(monday.getDate() + index);
+      const key = this.dateKey(day);
+      const sessions = this.sessions.filter((session) => this.dateKey(this.parseDate(session.starts_at)) === key);
+      const expected = sessions.reduce((total, session) => total + session.expected_count, 0);
+      const present = sessions.reduce((total, session) => total + session.present_count, 0);
+      return { label, rate: expected ? Math.round(present * 100 / expected) : 0, current: key === this.selectedDate };
+    });
+  }
+
+  get campusRates(): Array<{ name: string; rate: number; present: number }> {
+    const groups = new Map<string, { expected: number; present: number }>();
+    for (const session of this.weekSessions) {
+      const name = session.campus_name || session.church_name || 'Sans campus';
+      const current = groups.get(name) ?? { expected: 0, present: 0 };
+      current.expected += session.expected_count;
+      current.present += session.present_count;
+      groups.set(name, current);
+    }
+    return [...groups.entries()]
+      .filter(([, value]) => value.expected > 0)
+      .map(([name, value]) => ({
+        name,
+        present: value.present,
+        rate: Math.min(100, Math.round(value.present * 100 / value.expected)),
+      }))
+      .sort((a, b) => b.rate - a.rate)
+      .slice(0, 3);
+  }
+
+  get filteredParticipants(): ExpectedParticipant[] {
+    const search = this.normalizeText(this.rosterSearch.trim());
+    return this.participants.filter((participant) => {
+      if (search && !this.normalizeText(`${participant.first_name} ${participant.last_name}`).includes(search)) return false;
+      const status = participant.attendance?.status;
+      switch (this.rosterFilter) {
+        case 'PRESENT':
+          return status === 'PRESENT' || status === 'EARLY_DEPARTURE';
+        case 'LATE':
+          return status === 'LATE';
+        case 'ABSENT':
+          return status === 'ABSENT' || status === 'EXCUSED';
+        case 'UNMARKED':
+          return !status && participant.expected_for_absence;
+        default:
+          return true;
+      }
+    });
+  }
+
+  get pagedParticipants(): ExpectedParticipant[] {
+    const start = this.participantPageIndex * this.participantPageSize;
+    return this.filteredParticipants.slice(start, start + this.participantPageSize);
+  }
+
+  get participantPageCount(): number {
+    return Math.max(1, Math.ceil(this.filteredParticipants.length / this.participantPageSize));
+  }
+
+  get participantRangeStart(): number {
+    return this.filteredParticipants.length ? this.participantPageIndex * this.participantPageSize + 1 : 0;
+  }
+
+  get participantRangeEnd(): number {
+    return Math.min((this.participantPageIndex + 1) * this.participantPageSize, this.filteredParticipants.length);
+  }
+
+  get visibleParticipantPages(): number[] {
+    const count = this.participantPageCount;
+    const start = Math.max(0, Math.min(this.participantPageIndex - 2, count - 5));
+    return Array.from({ length: Math.min(count, 5) }, (_, index) => start + index);
+  }
+
+  participantCount(filter: 'ALL' | 'PRESENT' | 'LATE' | 'ABSENT' | 'UNMARKED'): number {
+    return this.participants.filter((participant) => {
+      const status = participant.attendance?.status;
+      switch (filter) {
+        case 'PRESENT': return status === 'PRESENT' || status === 'EARLY_DEPARTURE';
+        case 'LATE': return status === 'LATE';
+        case 'ABSENT': return status === 'ABSENT' || status === 'EXCUSED';
+        case 'UNMARKED': return !status && participant.expected_for_absence;
+        default: return true;
+      }
+    }).length;
+  }
+
+  setRosterFilter(filter: 'ALL' | 'PRESENT' | 'LATE' | 'ABSENT' | 'UNMARKED'): void {
+    this.rosterFilter = filter;
+    this.resetParticipantPage();
+  }
+
+  resetParticipantPage(): void {
+    this.participantPageIndex = 0;
+  }
+
+  changeParticipantPage(delta: number): void {
+    this.participantPageIndex = Math.max(0, Math.min(this.participantPageCount - 1, this.participantPageIndex + delta));
+  }
+
+  goToParticipantPage(page: number): void {
+    this.participantPageIndex = Math.max(0, Math.min(this.participantPageCount - 1, page));
+  }
+
+  /* ---- Presence formatting / labels ---- */
+  get selectedDateLabel(): string {
+    return this.capitalize(new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(this.parseDate(this.selectedDate)));
+  }
+
+  get selectedDateLongLabel(): string {
+    return this.capitalize(new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(this.parseDate(this.selectedDate)));
+  }
+
+  formatTime(value: string | null | undefined): string {
+    if (!value) return '—';
+    return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(this.parseDate(value));
+  }
+
+  formatDateShort(value: string): string {
+    return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(this.parseDate(value));
+  }
+
+  formatDateTime(value: string): string {
+    return new Intl.DateTimeFormat('fr-FR', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    }).format(this.parseDate(value));
+  }
+
+  formatDayNumber(value: string): string {
+    return new Intl.DateTimeFormat('fr-FR', { day: '2-digit' }).format(this.parseDate(value));
+  }
+
+  formatMonthShort(value: string): string {
+    return new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(this.parseDate(value));
+  }
+
+  formatAlertDate(value: string): string {
+    return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(this.parseDate(value));
+  }
+
+  sessionTimeRange(session: AttendanceSession): string {
+    return `${this.formatTime(session.starts_at)} – ${this.formatTime(session.ends_at)}`;
+  }
+
+  sessionLocation(session: AttendanceSession): string {
+    return session.campus_name || session.church_name || 'Lieu à préciser';
+  }
+
+  sessionExpectedSummary(session: AttendanceSession): string {
+    return `${session.expected_count} attendu(s) · ${session.present_count} présent(s) · tolérance ${session.tolerance_minutes} min`;
+  }
+
+  sessionRate(session: AttendanceSession): number {
+    return session.expected_count ? Math.min(100, Math.round(session.present_count * 100 / session.expected_count)) : 0;
+  }
+
+  lateCount(): number {
+    return this.participants.filter((participant) => participant.attendance?.status === 'LATE').length;
+  }
+
+  absentCount(): number {
+    return this.participants.filter((participant) => participant.attendance?.status === 'ABSENT').length;
+  }
+
+  methodsLabel(methods: string[]): string {
+    const labels: Record<string, string> = { MANUAL: 'Manuel', LIST: 'Liste', QR: 'QR', SELF: 'Auto' };
+    return methods.length ? methods.map((method) => labels[method] ?? method).join(' · ') : 'Pointage manuel';
+  }
+
+  methodLabel(method: string | null | undefined): string {
+    if (!method) return '—';
+    return ({ MANUAL: 'Manuel', LIST: 'Liste', QR: 'QR', SELF: 'Auto' } as Record<string, string>)[method] ?? method;
+  }
+
+  methodIcon(method: string | null | undefined): string {
+    if (!method) return '#i-check-square';
+    return ({ MANUAL: '#i-user', LIST: '#i-check-square', QR: '#i-spark', SELF: '#i-check-circle' } as Record<string, string>)[method] ?? '#i-check-square';
+  }
+
+  sessionPillClass(status: string): string {
+    return ({ IN_PROGRESS: 'present', PLANNED: 'new', CLOSED: 'expected', CANCELLED: 'absent' } as Record<string, string>)[status] ?? 'new';
+  }
+
+  attendancePillClass(status?: string): string {
+    return ({
+      PRESENT: 'present',
+      EARLY_DEPARTURE: 'present',
+      LATE: 'expected',
+      ABSENT: 'absent',
+      EXCUSED: 'new',
+    } as Record<string, string>)[status ?? ''] ?? 'new';
+  }
+
+  participantPillClass(participant: ExpectedParticipant): string {
+    return this.attendancePillClass(participant.attendance?.status);
+  }
+
+  avatarTone(participant: ExpectedParticipant): string {
+    return this.avatarToneFromName(`${participant.first_name} ${participant.last_name}`);
+  }
+
+  avatarToneFromName(name: string): string {
+    const tones = ['green', 'blue', 'orange', 'purple', 'rose', 'teal'];
+    const total = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    return tones[total % tones.length];
+  }
+
+  alertInitials(name: string): string {
+    const parts = name.trim().split(/\s+/);
+    return `${parts[0]?.charAt(0) ?? ''}${parts[1]?.charAt(0) ?? parts[0]?.charAt(1) ?? ''}`.toUpperCase();
+  }
+
+  alertTone(alert: AttendanceAlert): string {
+    if (alert.status === 'RESOLVED') return 'success';
+    return alert.rule_key === 'LOW_ATTENDANCE_RATE' ? 'info' : '';
+  }
+
+  alertIcon(alert: AttendanceAlert): string {
+    return alert.rule_key === 'LOW_ATTENDANCE_RATE' ? '#i-alert' : '#i-clock';
+  }
+
+  alertStatusPillClass(status: string): string {
+    return ({ NEW: 'new', SEEN: 'expected', IN_PROGRESS: 'expected', RESOLVED: 'present' } as Record<string, string>)[status] ?? 'new';
+  }
+
+  alertTriggerSummary(alert: AttendanceAlert): string {
+    const detail = alert.trigger_detail;
+    if (alert.rule_key === 'CONSECUTIVE_ABSENCES') {
+      return `${detail['count'] ?? '—'} absence(s) consécutive(s) · seuil ${detail['threshold'] ?? '—'}`;
+    }
+    if (alert.rule_key === 'LOW_ATTENDANCE_RATE') {
+      return `Taux ${detail['rate'] ?? '—'} % sur ${detail['observation_weeks'] ?? '—'} semaines · seuil ${detail['threshold'] ?? '—'} %`;
+    }
+    return 'Signal de suivi pastoral.';
+  }
+
+  trackByParticipantId(_index: number, participant: ExpectedParticipant): string {
+    return participant.id;
+  }
+
+  trackByAlertId(_index: number, alert: AttendanceAlert): string {
+    return alert.id;
+  }
+
+  private startOfWeek(value: Date): Date {
+    const date = new Date(value);
+    date.setHours(0, 0, 0, 0);
+    const day = date.getDay();
+    date.setDate(date.getDate() + (day === 0 ? -6 : 1 - day));
+    return date;
+  }
+
+  private parseDate(value: string | Date): Date {
+    if (value instanceof Date) return value;
+    return new Date(value.length === 10 ? `${value}T12:00:00` : value);
+  }
+
+  private capitalize(value: string): string {
+    return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+  }
+
+  private normalizeText(value: string): string {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
+  }
+
+  /* ---- Presence interactions ---- */
+  selectView(view: 'overview' | 'sessions' | 'reports' | 'alerts'): void {
+    this.activeView = view;
+    if (view === 'reports') this.loadReport();
+    if (view === 'alerts') this.loadAlerts();
+  }
+
+  onDateChange(): void {
+    if (!this.selectedDate) this.selectedDate = this.dateKey(new Date());
+    this.resetParticipantPage();
+    const day = this.daySessions;
+    const candidate = day.find((session) => session.status === 'IN_PROGRESS')
+      ?? day[0]
+      ?? this.preferredSession(this.sessions);
+    if (candidate) this.selectSession(candidate);
+  }
+
+  onStatusFilterChange(): void {
+    this.sessionPageIndex = 0;
+    this.loadSessions();
+  }
+
+  onPageChurchChange(): void {
+    this.reportChurchId = this.pageChurchId;
+    if (this.pageChurchId) this.policyChurchId = this.pageChurchId;
+    this.loadSessions();
+    this.loadReport();
+  }
+
+  activateSession(session: AttendanceSession): void {
+    if (session.status === 'PLANNED') {
+      this.transition(session, 'open');
+      return;
+    }
+    if (session.status === 'CLOSED') {
+      this.selectSession(session);
+      this.selectView('reports');
+      return;
+    }
+    this.selectSession(session);
+    if (session.status === 'IN_PROGRESS') this.scrollToPointage();
+  }
+
+  heroSessionActionLabel(session: AttendanceSession): string {
+    if (session.status === 'PLANNED') return 'Ouvrir le pointage';
+    if (session.status === 'IN_PROGRESS') return 'Saisir le pointage';
+    if (session.status === 'CLOSED') return 'Voir le rapport';
+    return 'Voir le détail';
+  }
+
+  openCreateModal(): void {
+    if (!this.form.controls['church_id'].value) {
+      const churchId = this.pageChurchId || this.churches[0]?.church_id;
+      if (churchId) this.form.controls['church_id'].setValue(churchId);
+    }
+    this.showCreate = true;
+    this.showTypeForm = false;
+  }
+
+  closeCreateModal(): void {
+    this.showCreate = false;
+  }
+
+  canCheckInParticipant(participant: ExpectedParticipant): boolean {
+    const session = this.selectedSession;
+    return !!session
+      && session.status === 'IN_PROGRESS'
+      && !participant.attendance
+      && participant.expected_for_absence
+      && this.canListCheckIn(session);
+  }
+
+  primaryParticipantAction(participant: ExpectedParticipant): 'CHECKIN' | 'EXCUSE' | 'DETAIL' {
+    if (this.canCheckInParticipant(participant)) return 'CHECKIN';
+    if (participant.attendance?.status === 'ABSENT') return 'EXCUSE';
+    return 'DETAIL';
+  }
+
+  primaryParticipantActionLabel(participant: ExpectedParticipant): string {
+    const action = this.primaryParticipantAction(participant);
+    return action === 'CHECKIN' ? 'Pointer' : action === 'EXCUSE' ? 'Justifier' : 'Détail';
+  }
+
+  participantPrimaryAction(participant: ExpectedParticipant): void {
+    switch (this.primaryParticipantAction(participant)) {
+      case 'CHECKIN':
+        this.checkInParticipant(participant);
+        break;
+      case 'EXCUSE':
+        this.excuseParticipant(participant);
+        break;
+      default:
+        this.openParticipantModal(participant);
+    }
+  }
+
+  checkInParticipant(participant: ExpectedParticipant): void {
+    if (!this.selectedSession) return;
+    this.checkIn(this.selectedSession, participant);
+  }
+
+  excuseParticipant(participant: ExpectedParticipant): void {
+    this.submitExcuse(participant);
+  }
+
+  earlyDepartureParticipant(participant: ExpectedParticipant): void {
+    this.earlyDeparture(participant);
+  }
+
+  correctParticipant(participant: ExpectedParticipant): void {
+    this.correctAttendance(participant);
+  }
+
+  removeExpectedParticipant(participant: ExpectedParticipant): void {
+    if (!this.selectedSession) return;
+    this.removeExpected(this.selectedSession, participant);
+  }
+
+  openParticipantModal(participant: ExpectedParticipant): void {
+    this.activeParticipant = participant;
+    this.participantModalOpen = true;
+    this.memberHistory = [];
+    if (participant.member_id) this.loadMemberHistory(participant);
+  }
+
+  closeParticipantModal(): void {
+    this.participantModalOpen = false;
+    this.activeParticipant = null;
+  }
+
+  focusUnmarked(): void {
+    this.rosterFilter = 'UNMARKED';
+    this.resetParticipantPage();
+    const count = this.participantCount('UNMARKED');
+    this.successMessage = count
+      ? `${count} participant(s) non pointé(s) affiché(s).`
+      : 'Tous les participants attendus sont pointés.';
+    this.scrollToPointage();
+  }
+
+  exportCsv(): void {
+    const rows: string[][] = [];
+    let filename = '';
+    if (this.selectedSession && this.filteredParticipants.length) {
+      rows.push(['Prénom', 'Nom', 'Profil', 'Statut', 'Arrivée', 'Méthode']);
+      for (const participant of this.filteredParticipants) {
+        rows.push([
+          participant.first_name,
+          participant.last_name,
+          participant.is_visitor ? 'Visiteur' : 'Membre',
+          participant.attendance ? this.attendanceLabel(participant.attendance.status) : 'Non pointé',
+          participant.attendance?.checked_in_at ? this.formatDateTime(participant.attendance.checked_in_at) : '',
+          participant.attendance?.method ? this.methodLabel(participant.attendance.method) : '',
+        ]);
+      }
+      filename = `presences-${this.normalizeText(this.selectedSession.title).replace(/[^a-z0-9]+/g, '-')}-${this.selectedDate}.csv`;
+    } else if (this.sessions.length) {
+      rows.push(['Séance', 'Type', 'Lieu', 'Début', 'Statut', 'Attendus', 'Présents', 'Taux']);
+      for (const session of this.filteredSessions) {
+        rows.push([
+          session.title,
+          session.session_type_name || 'Séance ponctuelle',
+          this.sessionLocation(session),
+          this.formatDateTime(session.starts_at),
+          this.statusLabel(session.status),
+          String(session.expected_count),
+          String(session.present_count),
+          `${this.sessionRate(session)} %`,
+        ]);
+      }
+      filename = `seances-presence-${this.selectedDate}.csv`;
+    } else {
+      this.errorMessage = 'Aucune donnée à exporter.';
+      this.successMessage = '';
+      return;
+    }
+    const csv = rows.map((row) => row.map((cell) => this.csvCell(cell)).join(';')).join('\r\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    this.errorMessage = '';
+    this.successMessage = `${rows.length - 1} ligne(s) exportée(s).`;
+  }
+
+  private csvCell(value: string): string {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+
+  scrollToPointage(): void {
+    setTimeout(() => document.getElementById('pointage-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  }
+
   private refreshSelected(session: AttendanceSession): void {
     this.selectedSession = session;
+    this.selectedDate = this.dateKey(new Date(session.starts_at));
     this.loadSessions();
-    this.selectSession(session);
   }
 
   /* ---- Session dense table getters ---- */

@@ -56,6 +56,8 @@ export class SuperAdminComponent implements OnInit {
   organizationModal = false;
   churchModal = false;
   userModal = false;
+  userChurchModal = false;
+  selectedUserForChurch: PlatformUser | null = null;
   invoiceModal = false;
   orgMenuId: string | null = null;
   userMenuId: string | number | null = null;
@@ -97,9 +99,13 @@ export class SuperAdminComponent implements OnInit {
   accountForm = this.fb.group({
     tenant_id: [''],
     role: ['admin' as 'admin' | 'member', Validators.required],
+    church_id: [''],
     username: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(8)]],
+  });
+  userChurchForm = this.fb.group({
+    church_id: ['', Validators.required],
   });
   invoiceForm = this.fb.group({
     organization: ['', Validators.required],
@@ -202,6 +208,21 @@ export class SuperAdminComponent implements OnInit {
       const matchOrg = !this.userOrg || user.organization_id === this.userOrg;
       return matchQuery && matchOrg && matchRole;
     });
+  }
+
+  get accountChurches(): Church[] {
+    const organizationId = this.accountForm.controls.tenant_id.value;
+    return this.churches.filter((church) => church.organization === organizationId && church.is_active !== false);
+  }
+
+  get userChurchOptions(): Church[] {
+    const organizationId = this.selectedUserForChurch?.organization_id;
+    return this.churches.filter((church) => church.organization === organizationId && church.is_active !== false);
+  }
+
+  get accountChurchValid(): boolean {
+    const { tenant_id, role, church_id } = this.accountForm.getRawValue();
+    return !tenant_id || role !== 'admin' || this.accountChurches.some((church) => church.church_id === church_id);
   }
 
   get recentOrganizations(): Organization[] {
@@ -425,8 +446,21 @@ export class SuperAdminComponent implements OnInit {
   }
 
   openUser(): void {
-    this.accountForm.reset({ tenant_id: '', role: 'admin', username: '', email: '', password: '' });
+    this.accountForm.reset({ tenant_id: '', role: 'admin', church_id: '', username: '', email: '', password: '' });
     this.userModal = true;
+  }
+
+  onAccountOrganizationChange(): void {
+    const churches = this.accountChurches;
+    this.accountForm.controls.church_id.setValue(churches.length === 1 ? churches[0].church_id : '');
+  }
+
+  onAccountRoleChange(): void {
+    if (this.accountForm.controls.role.value !== 'admin') {
+      this.accountForm.controls.church_id.setValue('');
+      return;
+    }
+    this.onAccountOrganizationChange();
   }
 
   createAccount(): void {
@@ -439,7 +473,11 @@ export class SuperAdminComponent implements OnInit {
       username: value.username ?? '',
       email: value.email ?? '',
       password: value.password ?? '',
-      ...(value.tenant_id ? { tenant_id: value.tenant_id, role: value.role ?? 'admin' } : {}),
+      ...(value.tenant_id ? {
+        tenant_id: value.tenant_id,
+        role: value.role ?? 'admin',
+        ...(value.role === 'admin' && value.church_id ? { church_id: value.church_id } : {}),
+      } : {}),
     };
     this.saving = true;
     this.tenant.createPlatformUser(payload).subscribe({
@@ -449,6 +487,36 @@ export class SuperAdminComponent implements OnInit {
         this.successMessage = result.organization_id
           ? `Compte ${result.username} créé, rôle ${result.role}.`
           : `Compte ${result.username} créé sans tenant.`;
+        this.reload();
+      },
+      error: (error) => {
+        this.saving = false;
+        this.errorMessage = this.errorText(error);
+      },
+    });
+  }
+
+  openUserChurch(user: PlatformUser): void {
+    this.selectedUserForChurch = user;
+    this.userChurchForm.reset({ church_id: user.church_id ?? '' });
+    this.userChurchModal = true;
+  }
+
+  assignUserChurch(): void {
+    if (!this.selectedUserForChurch || this.userChurchForm.invalid) {
+      this.userChurchForm.markAllAsTouched();
+      return;
+    }
+    this.saving = true;
+    this.tenant.assignPlatformUserChurch(
+      this.selectedUserForChurch.id,
+      this.userChurchForm.controls.church_id.value ?? '',
+    ).subscribe({
+      next: () => {
+        this.saving = false;
+        this.userChurchModal = false;
+        this.successMessage = `L’église de ${this.selectedUserForChurch?.username} a été mise à jour.`;
+        this.selectedUserForChurch = null;
         this.reload();
       },
       error: (error) => {

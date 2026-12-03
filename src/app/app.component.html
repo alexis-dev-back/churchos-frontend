@@ -6,7 +6,7 @@
 
     <div class="content-shell">
       <app-topbar (menuToggle)="mobileMenuOpen = !mobileMenuOpen"></app-topbar>
-      <main class="page-content">
+      <main class="page-content" [class.ecodim-page-content]="isEcodimPage">
         <router-outlet></router-outlet>
       </main>
     </div>

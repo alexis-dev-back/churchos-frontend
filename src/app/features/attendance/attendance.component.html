@@ -1,0 +1,918 @@
+<main class="page presence-page">
+  <header class="page-header">
+    <div class="title-block">
+      <span class="title-icon"><svg class="icon"><use href="#i-check-square"></use></svg></span>
+      <div>
+        <p class="eyebrow">Vie d'église</p>
+        <h1>Présences</h1>
+        <p class="subtitle">Suivre la participation, ouvrir le pointage et garder une trace fiable des présences.</p>
+      </div>
+    </div>
+
+    <div class="head-actions">
+      <label class="church-select" *ngIf="churches.length">
+        <span>Église</span>
+        <select
+          *ngIf="!churchSelectionFixed"
+          [(ngModel)]="pageChurchId"
+          [ngModelOptions]="{ standalone: true }"
+          (ngModelChange)="onPageChurchChange()"
+          aria-label="Filtrer par église"
+        >
+          <option *ngIf="isOrganizationAdmin" value="">Toutes les églises</option>
+          <option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option>
+        </select>
+        <strong *ngIf="churchSelectionFixed">{{ selectedChurchName }}</strong>
+      </label>
+
+      <label class="btn btn-secondary date-filter">
+        <svg class="icon"><use href="#i-calendar"></use></svg>
+        <span>{{ selectedDateLabel }}</span>
+        <input
+          type="date"
+          [(ngModel)]="selectedDate"
+          [ngModelOptions]="{ standalone: true }"
+          (change)="onDateChange()"
+          aria-label="Choisir la date des séances"
+        />
+      </label>
+
+      <button class="btn btn-secondary" type="button" (click)="exportCsv()">
+        <svg class="icon"><use href="#i-file"></use></svg>Exporter
+      </button>
+
+      <button class="btn btn-primary" type="button" (click)="openCreateModal()">
+        <svg class="icon"><use href="#i-calendar-plus"></use></svg>Nouvelle séance
+      </button>
+    </div>
+  </header>
+
+  <div class="feedback-stack" *ngIf="errorMessage || successMessage">
+    <p class="feedback error" *ngIf="errorMessage" role="alert">
+      {{ errorMessage }}
+      <button class="feedback-close" type="button" aria-label="Fermer le message" (click)="errorMessage = ''">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </p>
+    <p class="feedback success" *ngIf="successMessage" role="status">
+      {{ successMessage }}
+      <button class="feedback-close" type="button" aria-label="Fermer le message" (click)="successMessage = ''">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </p>
+  </div>
+
+  <nav class="tabs" aria-label="Sections de présence">
+    <button class="tab" type="button" [class.active]="activeView === 'overview'" (click)="selectView('overview')">Vue d'ensemble</button>
+    <button class="tab" type="button" [class.active]="activeView === 'sessions'" (click)="selectView('sessions')">Séances &amp; pointage</button>
+    <button class="tab" type="button" [class.active]="activeView === 'reports'" (click)="selectView('reports')">Rapports</button>
+    <button class="tab" type="button" [class.active]="activeView === 'alerts'" (click)="selectView('alerts')">
+      Alertes <span class="tab-badge" [class.warn]="activeAlertCount > 0">{{ activeAlertCount }}</span>
+    </button>
+  </nav>
+
+  <ng-container *ngIf="activeView === 'overview'">
+    <section class="hero" *ngIf="heroSession as session; else emptyHero">
+      <div>
+        <div class="hero-kicker">
+          <span class="pulse"></span>
+          <ng-container [ngSwitch]="session.status">
+            <span *ngSwitchCase="'IN_PROGRESS'">En cours · Pointage ouvert</span>
+            <span *ngSwitchCase="'PLANNED'">Prochaine séance · Pointage à ouvrir</span>
+            <span *ngSwitchCase="'CLOSED'">Séance clôturée · Données consolidées</span>
+            <span *ngSwitchCase="'CANCELLED'">Séance annulée</span>
+            <span *ngSwitchDefault>{{ statusLabel(session.status) }}</span>
+          </ng-container>
+        </div>
+        <h2>{{ session.title }}</h2>
+        <p>
+          <strong>{{ session.present_count }} personne{{ session.present_count > 1 ? 's' : '' }}</strong>
+          pointée{{ session.present_count > 1 ? 's' : '' }} sur
+          <strong>{{ session.expected_count }} attendue{{ session.expected_count > 1 ? 's' : '' }}</strong>.
+          <ng-container *ngIf="session.status === 'IN_PROGRESS'">
+            {{ lateCount() }} retard{{ lateCount() > 1 ? 's' : '' }} et {{ absentCount() }} absence{{ absentCount() > 1 ? 's' : '' }} à confirmer avant la clôture.
+          </ng-container>
+        </p>
+        <div class="hero-progress"><span [style.width.%]="sessionRate(session)"></span></div>
+        <div class="hero-meta">
+          <span><strong>{{ sessionRate(session) }} %</strong> de présence</span>
+          <span>{{ sessionTimeRange(session) }} · {{ sessionLocation(session) }}</span>
+          <span>{{ methodsLabel(session.allowed_methods) }}</span>
+        </div>
+        <button class="hero-cta" type="button" (click)="activateSession(session)">
+          {{ heroSessionActionLabel(session) }}
+          <svg class="icon"><use href="#i-arrow"></use></svg>
+        </button>
+      </div>
+      <div class="hero-side" aria-label="Effectifs de la séance">
+        <div class="hero-stat"><strong>{{ session.present_count }}</strong><span>Présents</span></div>
+        <div class="hero-stat"><strong>{{ session.expected_count }}</strong><span>Attendus</span></div>
+        <div class="hero-stat"><strong>{{ lateCount() }}</strong><span>Retards</span></div>
+      </div>
+    </section>
+
+    <ng-template #emptyHero>
+      <section class="hero hero-empty">
+        <div>
+          <div class="hero-kicker"><span class="pulse"></span>Aucune séance sélectionnée</div>
+          <h2>Planifiez votre première séance</h2>
+          <p>Créez une séance pour figer la liste attendue, ouvrir le pointage et suivre l'assiduité.</p>
+          <button class="hero-cta" type="button" (click)="openCreateModal()">Nouvelle séance <svg class="icon"><use href="#i-arrow"></use></svg></button>
+        </div>
+        <div class="hero-side" aria-label="Effectifs">
+          <div class="hero-stat"><strong>0</strong><span>Présents</span></div>
+          <div class="hero-stat"><strong>0</strong><span>Attendus</span></div>
+          <div class="hero-stat"><strong>0</strong><span>Retards</span></div>
+        </div>
+      </section>
+    </ng-template>
+
+    <section class="kpis" aria-label="Indicateurs de présence">
+      <article class="kpi">
+        <span class="kpi-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span>
+        <div class="kpi-copy">
+          <span class="kpi-label">Taux de présence</span>
+          <strong>{{ report ? report.attendance.attendance_rate + ' %' : '—' }}</strong>
+          <small>Moyenne de la période</small>
+        </div>
+        <span class="trend">Semaine</span>
+      </article>
+      <article class="kpi">
+        <span class="kpi-icon blue"><svg class="icon"><use href="#i-users"></use></svg></span>
+        <div class="kpi-copy">
+          <span class="kpi-label">Présents</span>
+          <strong>{{ report ? report.attendance.present : dayPresentCount }}</strong>
+          <small>sur {{ report ? report.attendance.expected : dayExpectedCount }} attendus</small>
+        </div>
+        <span class="trend">{{ focusRate }} %</span>
+      </article>
+      <article class="kpi">
+        <span class="kpi-icon orange"><svg class="icon"><use href="#i-clock"></use></svg></span>
+        <div class="kpi-copy">
+          <span class="kpi-label">Retards</span>
+          <strong>{{ report ? report.attendance.late : lateCount() }}</strong>
+          <small>sur la période sélectionnée</small>
+        </div>
+        <span class="trend warn">{{ report && report.attendance.late ? 'À suivre' : 'À jour' }}</span>
+      </article>
+      <article class="kpi">
+        <span class="kpi-icon rose"><svg class="icon"><use href="#i-alert"></use></svg></span>
+        <div class="kpi-copy">
+          <span class="kpi-label">Absents</span>
+          <strong>{{ report ? report.attendance.absent : absentCount() }}</strong>
+          <small>{{ report ? report.attendance.excused : 0 }} absence(s) excusée(s)</small>
+        </div>
+        <span class="trend warn">{{ report ? report.attendance.excused : 0 }} excusés</span>
+      </article>
+      <article class="kpi">
+        <span class="kpi-icon purple"><svg class="icon"><use href="#i-shield"></use></svg></span>
+        <div class="kpi-copy">
+          <span class="kpi-label">Alertes actives</span>
+          <strong>{{ activeAlertCount }}</strong>
+          <small>suivis pastoraux à ouvrir</small>
+        </div>
+        <span class="trend" [class.warn]="activeAlertCount > 0">{{ activeAlertCount ? 'Action' : 'Aucune' }}</span>
+      </article>
+    </section>
+
+    <div class="dashboard-grid">
+      <div class="main-col">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">{{ sessionListEyebrow }}</p>
+              <h2>{{ sessionListTitle }}</h2>
+              <p>{{ displaySessions.length }} séance{{ displaySessions.length > 1 ? 's' : '' }} · {{ displayExpectedCount }} présences attendues</p>
+            </div>
+            <div class="panel-head-actions">
+              <button class="link-btn" type="button" (click)="selectView('sessions')">Voir tout <svg class="icon"><use href="#i-arrow"></use></svg></button>
+            </div>
+          </div>
+
+          <div class="live-session-list" *ngIf="displaySessions.length; else noSessions">
+            <article
+              class="live-session"
+              *ngFor="let session of displaySessions; trackBy: trackBySessionId"
+              [class.current]="session.id === selectedSession?.id"
+              (click)="selectSession(session)"
+            >
+              <div class="session-clock">
+                <strong>{{ formatTime(session.starts_at) }}</strong>
+                <span>{{ formatTime(session.ends_at) }}</span>
+              </div>
+              <div class="session-main">
+                <div class="session-title">
+                  <strong>{{ session.title }}</strong>
+                  <span class="status-pill" [ngClass]="sessionPillClass(session.status)">{{ statusLabel(session.status) }}</span>
+                </div>
+                <span>{{ sessionLocation(session) }} · {{ session.expected_count }} attendus{{ session.session_type_name ? ' · ' + session.session_type_name : '' }}</span>
+                <div class="session-progress"><span [style.width.%]="sessionRate(session)"></span></div>
+              </div>
+              <div class="session-side">
+                <strong>{{ session.present_count }} / {{ session.expected_count }}</strong>
+                <span>{{ sessionRate(session) }} % pointés</span>
+                <button
+                  class="pointer-btn"
+                  type="button"
+                  *ngIf="session.status === 'PLANNED' || session.status === 'IN_PROGRESS'"
+                  (click)="$event.stopPropagation(); activateSession(session)"
+                >
+                  {{ session.status === 'PLANNED' ? 'Ouvrir' : 'Pointer' }}
+                </button>
+                <button
+                  class="pointer-btn"
+                  type="button"
+                  *ngIf="session.status === 'CLOSED'"
+                  (click)="$event.stopPropagation(); selectSession(session)"
+                >
+                  Détail
+                </button>
+                <span class="session-cancelled" *ngIf="session.status === 'CANCELLED'">Annulée</span>
+              </div>
+            </article>
+          </div>
+
+          <ng-template #noSessions>
+            <div class="empty-state">
+              <span class="empty-state-icon"><svg class="icon"><use href="#i-calendar-plus"></use></svg></span>
+              <strong>Aucune séance sur cette date</strong>
+              <span>Choisissez une autre date ou créez une nouvelle séance pour ouvrir le pointage.</span>
+              <button class="btn btn-primary" type="button" (click)="openCreateModal()">Nouvelle séance</button>
+            </div>
+          </ng-template>
+        </section>
+
+        <section class="panel pointage-panel" id="pointage-panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Pointage en direct</p>
+              <h2>{{ selectedSession ? selectedSession.title : 'Participants' }}</h2>
+              <p>{{ selectedSession ? (selectedSession.present_count + ' pointés · ' + filteredParticipants.length + ' participants affichés') : 'Sélectionnez une séance pour afficher les participants.' }}</p>
+            </div>
+            <div class="panel-head-actions">
+              <label class="mini-search">
+                <svg class="icon"><use href="#i-search"></use></svg>
+                <input
+                  type="search"
+                  placeholder="Rechercher un membre…"
+                  aria-label="Rechercher un participant"
+                  [(ngModel)]="rosterSearch"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="resetParticipantPage()"
+                />
+              </label>
+              <button class="link-btn" type="button" (click)="selectView('sessions')">Voir tout <svg class="icon"><use href="#i-arrow"></use></svg></button>
+            </div>
+          </div>
+
+          <div class="roster-toolbar">
+            <div class="filter-chips" aria-label="Filtrer les participants">
+              <button class="filter-chip" type="button" [class.active]="rosterFilter === 'ALL'" (click)="setRosterFilter('ALL')"><i></i>Tous · {{ participantCount('ALL') }}</button>
+              <button class="filter-chip" type="button" [class.active]="rosterFilter === 'PRESENT'" (click)="setRosterFilter('PRESENT')"><i></i>Présents · {{ participantCount('PRESENT') }}</button>
+              <button class="filter-chip orange" type="button" [class.active]="rosterFilter === 'LATE'" (click)="setRosterFilter('LATE')"><i></i>Retards · {{ participantCount('LATE') }}</button>
+              <button class="filter-chip rose" type="button" [class.active]="rosterFilter === 'ABSENT'" (click)="setRosterFilter('ABSENT')"><i></i>Absents · {{ participantCount('ABSENT') }}</button>
+              <button class="filter-chip blue" type="button" [class.active]="rosterFilter === 'UNMARKED'" (click)="setRosterFilter('UNMARKED')"><i></i>Non pointés · {{ participantCount('UNMARKED') }}</button>
+            </div>
+            <button class="link-btn" type="button" (click)="focusUnmarked()">Relancer les non-pointés</button>
+          </div>
+
+          <div class="table-wrap" *ngIf="selectedSession && pagedParticipants.length; else noRoster">
+            <table class="roster-table" aria-label="Participants de la séance">
+              <thead>
+                <tr><th>Membre</th><th>Profil</th><th>Statut</th><th>Arrivée</th><th>Méthode</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let participant of pagedParticipants; trackBy: trackByParticipantId">
+                  <td>
+                    <div class="member-cell">
+                      <span class="avatar" [ngClass]="avatarTone(participant)">{{ initials(participant) }}</span>
+                      <div class="member-copy">
+                        <strong>{{ participant.first_name }} {{ participant.last_name }}</strong>
+                        <small>{{ participant.is_visitor ? 'Visiteur ponctuel' : 'Membre de l’église' }}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{{ participant.is_visitor ? 'Visiteur' : 'Membre' }}</td>
+                  <td>
+                    <span class="status-pill" [ngClass]="participantPillClass(participant)" *ngIf="participant.attendance">{{ attendanceLabel(participant.attendance.status) }}</span>
+                    <span class="status-pill new" *ngIf="!participant.attendance">Non pointé</span>
+                  </td>
+                  <td>{{ participant.attendance?.checked_in_at ? formatTime(participant.attendance!.checked_in_at) : '—' }}</td>
+                  <td>
+                    <span class="roster-method" *ngIf="participant.attendance?.method">
+                      <svg class="icon"><use [attr.href]="methodIcon(participant.attendance!.method)"></use></svg>
+                      {{ methodLabel(participant.attendance!.method) }}
+                    </span>
+                    <span class="roster-method" *ngIf="!participant.attendance?.method">—</span>
+                  </td>
+                  <td>
+                    <button
+                      class="checkin-btn"
+                      type="button"
+                      [class.muted]="primaryParticipantAction(participant) === 'DETAIL'"
+                      (click)="participantPrimaryAction(participant)"
+                    >
+                      {{ primaryParticipantActionLabel(participant) }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <ng-template #noRoster>
+            <div class="empty-state compact">
+              <span class="empty-state-icon"><svg class="icon"><use href="#i-users"></use></svg></span>
+              <strong>{{ selectedSession ? 'Aucun participant à afficher' : 'Aucune séance sélectionnée' }}</strong>
+              <span>{{ selectedSession ? 'La liste attendue est vide ou ne correspond pas au filtre.' : 'Choisissez une séance dans la liste pour ouvrir son pointage.' }}</span>
+            </div>
+          </ng-template>
+
+          <div class="attendance-foot" *ngIf="selectedSession && filteredParticipants.length">
+            <span>Affichage de {{ participantRangeStart }} à {{ participantRangeEnd }} sur {{ filteredParticipants.length }} participants</span>
+            <div class="pagination">
+              <button type="button" aria-label="Page précédente" [disabled]="participantPageIndex === 0" (click)="changeParticipantPage(-1)">‹</button>
+              <button
+                *ngFor="let page of visibleParticipantPages"
+                type="button"
+                [class.active]="page === participantPageIndex"
+                (click)="goToParticipantPage(page)"
+              >
+                {{ page + 1 }}
+              </button>
+              <button type="button" aria-label="Page suivante" [disabled]="participantPageIndex + 1 >= participantPageCount" (click)="changeParticipantPage(1)">›</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="rail">
+        <section class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">Tendance</p><h2>Cette semaine</h2></div>
+            <span class="trend">{{ weekRate }} %</span>
+          </div>
+          <div class="weekly-bars">
+            <div class="bar-row" *ngFor="let bar of weeklyBars" [class.current]="bar.current">
+              <span>{{ bar.label }}</span>
+              <div class="bar-track"><span [style.width.%]="bar.rate"></span></div>
+              <strong>{{ bar.rate }} %</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">Suivi</p><h2>Alertes de présence</h2></div>
+            <span class="tab-badge" [class.warn]="activeAlertCount > 0">{{ activeAlertCount }}</span>
+          </div>
+          <div class="security-list" *ngIf="visibleAlerts.length; else noAlerts">
+            <div class="security-item" *ngFor="let alert of visibleAlerts; trackBy: trackByAlertId" [ngClass]="alertTone(alert)">
+              <span class="security-icon"><svg class="icon"><use [attr.href]="alertIcon(alert)"></use></svg></span>
+              <div class="security-copy">
+                <strong>{{ alert.member_name }}</strong>
+                <span>{{ alertLabel(alert.rule_key) }} · {{ formatAlertDate(alert.created_at) }}</span>
+                <span>{{ alertTriggerSummary(alert) }}</span>
+                <button class="security-link" type="button" (click)="selectView('alerts')">Ouvrir le suivi →</button>
+              </div>
+            </div>
+          </div>
+          <ng-template #noAlerts>
+            <div class="security-list">
+              <div class="security-item success">
+                <span class="security-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span>
+                <div class="security-copy">
+                  <strong>Aucune alerte active</strong>
+                  <span>Les absences et retards suivis apparaîtront ici.</span>
+                </div>
+              </div>
+            </div>
+          </ng-template>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">Calendrier</p><h2>Prochaine séance</h2></div>
+            <button class="link-btn" type="button" (click)="selectView('sessions')">Agenda</button>
+          </div>
+          <div class="next-session" *ngIf="nextSession as next; else noNextSession">
+            <div class="date-box"><strong>{{ formatDayNumber(next.starts_at) }}</strong><span>{{ formatMonthShort(next.starts_at) }}</span></div>
+            <div class="next-copy">
+              <strong>{{ next.title }}</strong>
+              <span>{{ formatTime(next.starts_at) }} · {{ sessionLocation(next) }}</span>
+              <small>{{ next.expected_count }} attendus · {{ methodsLabel(next.allowed_methods) }}</small>
+            </div>
+          </div>
+          <ng-template #noNextSession>
+            <div class="empty-note">Aucune séance à venir. Créez une séance pour préparer le prochain pointage.</div>
+          </ng-template>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">Par campus</p><h2>Taux de présence</h2></div>
+            <button class="link-btn" type="button" (click)="selectView('reports')">Rapport</button>
+          </div>
+          <div class="campus-list" *ngIf="campusRates.length; else noCampusRates">
+            <div class="campus-row" *ngFor="let campus of campusRates">
+              <strong>{{ campus.name }}</strong><b>{{ campus.rate }} %</b><span>{{ campus.present }} présents</span>
+              <div class="bar-track"><span [style.width.%]="campus.rate"></span></div>
+            </div>
+          </div>
+          <ng-template #noCampusRates>
+            <div class="empty-note">Aucune donnée par campus sur la période.</div>
+          </ng-template>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="page-footer">
+      <span><svg class="icon"><use href="#i-check-circle"></use></svg>Pointage synchronisé · {{ sessions.length }} séance{{ sessions.length > 1 ? 's' : '' }} chargée{{ sessions.length > 1 ? 's' : '' }}</span>
+      <span>ChurchOS · Présences</span>
+    </footer>
+  </ng-container>
+
+  <ng-container *ngIf="activeView === 'sessions'">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Registre</p>
+          <h2>Séances &amp; pointage</h2>
+          <p>{{ filteredSessions.length }} séance{{ filteredSessions.length > 1 ? 's' : '' }} · {{ selectedDateLongLabel }}</p>
+        </div>
+        <div class="panel-head-actions session-toolbar">
+          <label class="mini-select">
+            <span>Statut</span>
+            <select
+              [(ngModel)]="statusFilter"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="onStatusFilterChange()"
+              aria-label="Filtrer les séances par statut"
+            >
+              <option value="">Toutes</option>
+              <option value="PLANNED">Planifiées</option>
+              <option value="IN_PROGRESS">En cours</option>
+              <option value="CLOSED">Clôturées</option>
+              <option value="CANCELLED">Annulées</option>
+            </select>
+          </label>
+          <button class="link-btn" type="button" (click)="loadSessions()">Actualiser</button>
+          <button class="btn btn-primary btn-compact" type="button" (click)="openCreateModal()">
+            <svg class="icon"><use href="#i-plus"></use></svg>Nouvelle séance
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data session-data-table" aria-label="Liste des séances">
+          <thead>
+            <tr>
+              <th>Séance</th>
+              <th>Lieu</th>
+              <th>Date</th>
+              <th>Statut</th>
+              <th>Présences</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let session of pagedSessions; trackBy: trackBySessionId" [class.selected-row]="session.id === selectedSession?.id" (click)="selectSession(session)">
+              <td>
+                <div class="session-cell">
+                  <span class="session-dot" [attr.data-status]="session.status"></span>
+                  <div>
+                    <strong>{{ session.title }}</strong>
+                    <small>{{ session.session_type_name || 'Séance ponctuelle' }}</small>
+                  </div>
+                </div>
+              </td>
+              <td>{{ sessionLocation(session) }}</td>
+              <td>{{ formatDateTime(session.starts_at) }}</td>
+              <td><span class="status-pill" [ngClass]="sessionPillClass(session.status)">{{ statusLabel(session.status) }}</span></td>
+              <td>
+                <div class="presence-cell">
+                  <strong>{{ session.present_count }} / {{ session.expected_count }}</strong>
+                  <div class="session-progress"><span [style.width.%]="sessionRate(session)"></span></div>
+                </div>
+              </td>
+              <td>
+                <div class="row-actions-cell" (click)="$event.stopPropagation()">
+                  <ng-container *ngIf="!session.event_occurrence; else eventManaged">
+                    <button class="table-action" type="button" *ngIf="session.status === 'PLANNED'" (click)="transition(session, 'open')">Ouvrir</button>
+                    <button class="table-action" type="button" *ngIf="session.status === 'IN_PROGRESS'" (click)="selectSession(session)">Pointer</button>
+                    <button class="table-action" type="button" *ngIf="session.status === 'IN_PROGRESS'" (click)="transition(session, 'close')">Clôturer</button>
+                    <button class="table-action" type="button" *ngIf="session.status === 'CLOSED'" (click)="archiveSession(session)">Archiver</button>
+                    <button class="table-action danger" type="button" *ngIf="session.status === 'PLANNED'" (click)="transition(session, 'cancel')">Annuler</button>
+                  </ng-container>
+                  <ng-template #eventManaged><span class="event-managed">Géré dans Événements</span></ng-template>
+                </div>
+              </td>
+            </tr>
+            <tr *ngIf="!pagedSessions.length">
+              <td colspan="6">
+                <div class="empty-state compact">
+                  <span class="empty-state-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+                  <strong>Aucune séance</strong>
+                  <span>Aucune séance ne correspond au filtre sélectionné.</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="attendance-foot" *ngIf="filteredSessions.length">
+        <span>Affichage de {{ sessionRangeStart }} à {{ sessionRangeEnd }} sur {{ filteredSessions.length }} séances</span>
+        <div class="pagination">
+          <button type="button" aria-label="Page précédente" [disabled]="sessionPageIndex === 0" (click)="changeSessionPage(-1)">‹</button>
+          <button *ngFor="let page of visibleSessionPages" type="button" [class.active]="page === sessionPageIndex" (click)="goToSessionPage(page)">{{ page + 1 }}</button>
+          <button type="button" aria-label="Page suivante" [disabled]="sessionPageIndex + 1 >= sessionPageCount" (click)="changeSessionPage(1)">›</button>
+        </div>
+      </footer>
+    </section>
+
+    <section class="panel pointage-panel" *ngIf="selectedSession as session">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">{{ statusLabel(session.status) }} · {{ formatDateTime(session.starts_at) }}</p>
+          <h2>{{ session.title }}</h2>
+          <p>{{ sessionExpectedSummary(session) }}</p>
+        </div>
+        <div class="panel-head-actions" *ngIf="!session.event_occurrence">
+          <button class="btn btn-secondary btn-compact" type="button" *ngIf="session.status === 'PLANNED'" (click)="transition(session, 'open')">Ouvrir le pointage</button>
+          <button class="btn btn-secondary btn-compact" type="button" *ngIf="session.status === 'IN_PROGRESS'" (click)="transition(session, 'close')">Clôturer</button>
+          <button class="btn btn-secondary btn-compact" type="button" *ngIf="session.status === 'PLANNED' || session.status === 'IN_PROGRESS'" (click)="transition(session, 'cancel')">Annuler</button>
+        </div>
+      </div>
+
+      <div class="session-summary">
+        <span><strong>{{ session.expected_count }}</strong> attendu(s)</span>
+        <span><strong>{{ session.present_count }}</strong> présent(s)</span>
+        <span>Tolérance <strong>{{ session.tolerance_minutes }} min</strong></span>
+        <span class="methods">Pointage : {{ methodsLabel(session.allowed_methods) }}</span>
+      </div>
+
+      <div class="session-detail-toolbar">
+        <label class="mini-search">
+          <svg class="icon"><use href="#i-search"></use></svg>
+          <input
+            type="search"
+            placeholder="Rechercher un participant…"
+            aria-label="Rechercher un participant"
+            [(ngModel)]="rosterSearch"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="resetParticipantPage()"
+          />
+        </label>
+        <button
+          class="btn btn-secondary btn-compact"
+          type="button"
+          *ngIf="session.status === 'PLANNED' && !session.event_occurrence"
+          (click)="showParticipantTools = !showParticipantTools"
+        >
+          <svg class="icon"><use href="#i-plus"></use></svg>{{ showParticipantTools ? 'Fermer les ajouts' : 'Ajouter un participant' }}
+        </button>
+        <button class="link-btn" type="button" (click)="focusUnmarked()">Afficher les non-pointés</button>
+      </div>
+
+      <div class="participant-tools" *ngIf="showParticipantTools && session.status === 'PLANNED' && !session.event_occurrence">
+        <form class="visitor-form" [formGroup]="visitorForm" (ngSubmit)="addVisitor(session)">
+          <strong>Ajouter un visiteur ponctuel ou réutilisable</strong>
+          <div class="form-grid">
+            <label class="modal-field"><span>Prénom</span><input formControlName="first_name" placeholder="Prénom" /></label>
+            <label class="modal-field"><span>Nom</span><input formControlName="last_name" placeholder="Nom" /></label>
+            <label class="modal-field wide"><span>Téléphone (facultatif)</span><input formControlName="phone" placeholder="Téléphone" /></label>
+          </div>
+          <label class="checkbox-field"><input type="checkbox" formControlName="reusable" /> Fiche réutilisable</label>
+          <button class="btn btn-secondary btn-compact" type="submit" [disabled]="visitorForm.invalid">Ajouter le visiteur</button>
+        </form>
+
+        <div class="add-member">
+          <strong>Ajouter un membre actif à la liste attendue</strong>
+          <div class="add-member-row">
+            <label class="modal-field">
+              <span>Membre</span>
+              <select [(ngModel)]="memberToAdd" [ngModelOptions]="{ standalone: true }">
+                <option value="">Sélectionner un membre</option>
+                <option *ngFor="let member of availableMembers" [value]="member.id">{{ member.first_name }} {{ member.last_name }}</option>
+              </select>
+            </label>
+            <button class="btn btn-secondary btn-compact" type="button" [disabled]="!memberToAdd" (click)="addExpectedMember(session)">Ajouter à la liste</button>
+          </div>
+          <p class="hint">L’ajout demande un motif et reste tracé dans l’historique de la séance.</p>
+        </div>
+      </div>
+
+      <div class="roster-toolbar">
+        <div class="filter-chips" aria-label="Filtrer les participants">
+          <button class="filter-chip" type="button" [class.active]="rosterFilter === 'ALL'" (click)="setRosterFilter('ALL')"><i></i>Tous · {{ participantCount('ALL') }}</button>
+          <button class="filter-chip" type="button" [class.active]="rosterFilter === 'PRESENT'" (click)="setRosterFilter('PRESENT')"><i></i>Présents · {{ participantCount('PRESENT') }}</button>
+          <button class="filter-chip orange" type="button" [class.active]="rosterFilter === 'LATE'" (click)="setRosterFilter('LATE')"><i></i>Retards · {{ participantCount('LATE') }}</button>
+          <button class="filter-chip rose" type="button" [class.active]="rosterFilter === 'ABSENT'" (click)="setRosterFilter('ABSENT')"><i></i>Absents · {{ participantCount('ABSENT') }}</button>
+          <button class="filter-chip blue" type="button" [class.active]="rosterFilter === 'UNMARKED'" (click)="setRosterFilter('UNMARKED')"><i></i>Non pointés · {{ participantCount('UNMARKED') }}</button>
+        </div>
+        <span class="table-count">{{ filteredParticipants.length }} participant{{ filteredParticipants.length > 1 ? 's' : '' }}</span>
+      </div>
+
+      <div class="table-wrap" *ngIf="pagedParticipants.length; else noSessionRoster">
+        <table class="roster-table" aria-label="Participants de la séance">
+          <thead>
+            <tr><th>Membre</th><th>Profil</th><th>Statut</th><th>Arrivée</th><th>Méthode</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let participant of pagedParticipants; trackBy: trackByParticipantId">
+              <td>
+                <div class="member-cell">
+                  <span class="avatar" [ngClass]="avatarTone(participant)">{{ initials(participant) }}</span>
+                  <div class="member-copy">
+                    <strong>{{ participant.first_name }} {{ participant.last_name }}</strong>
+                    <small>{{ participant.is_visitor ? 'Visiteur ponctuel' : 'Membre de l’église' }}</small>
+                  </div>
+                </div>
+              </td>
+              <td>{{ participant.is_visitor ? 'Visiteur' : 'Membre' }}</td>
+              <td>
+                <span class="status-pill" [ngClass]="participantPillClass(participant)" *ngIf="participant.attendance">{{ attendanceLabel(participant.attendance.status) }}</span>
+                <span class="status-pill new" *ngIf="!participant.attendance">Non pointé</span>
+              </td>
+              <td>{{ participant.attendance?.checked_in_at ? formatTime(participant.attendance!.checked_in_at) : '—' }}</td>
+              <td>
+                <span class="roster-method" *ngIf="participant.attendance?.method">
+                  <svg class="icon"><use [attr.href]="methodIcon(participant.attendance!.method)"></use></svg>
+                  {{ methodLabel(participant.attendance!.method) }}
+                </span>
+                <span class="roster-method" *ngIf="!participant.attendance?.method">—</span>
+              </td>
+              <td>
+                <div class="participant-row-actions">
+                  <button class="checkin-btn" type="button" *ngIf="canCheckInParticipant(participant)" (click)="checkInParticipant(participant)">Pointer</button>
+                  <button class="checkin-btn" type="button" *ngIf="participant.attendance?.status === 'ABSENT'" (click)="excuseParticipant(participant)">Justifier</button>
+                  <button class="checkin-btn muted" type="button" (click)="openParticipantModal(participant)">Détail</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ng-template #noSessionRoster>
+        <div class="empty-state compact">
+          <span class="empty-state-icon"><svg class="icon"><use href="#i-users"></use></svg></span>
+          <strong>Aucun participant à afficher</strong>
+          <span>La liste attendue est vide ou ne correspond pas au filtre.</span>
+        </div>
+      </ng-template>
+
+      <footer class="attendance-foot" *ngIf="filteredParticipants.length">
+        <span>Affichage de {{ participantRangeStart }} à {{ participantRangeEnd }} sur {{ filteredParticipants.length }} participants</span>
+        <div class="pagination">
+          <button type="button" aria-label="Page précédente" [disabled]="participantPageIndex === 0" (click)="changeParticipantPage(-1)">‹</button>
+          <button *ngFor="let page of visibleParticipantPages" type="button" [class.active]="page === participantPageIndex" (click)="goToParticipantPage(page)">{{ page + 1 }}</button>
+          <button type="button" aria-label="Page suivante" [disabled]="participantPageIndex + 1 >= participantPageCount" (click)="changeParticipantPage(1)">›</button>
+        </div>
+      </footer>
+
+      <p class="hint session-event-hint" *ngIf="session.event_occurrence">Cette séance est liée à une occurrence Événements ; le pointage événementiel reste sa source canonique.</p>
+    </section>
+  </ng-container>
+
+  <section class="panel" *ngIf="activeView === 'reports'">
+    <div class="panel-head">
+      <div>
+        <p class="eyebrow">Analyse</p>
+        <h2>Rapport de présence</h2>
+        <p>Calculé à partir des séances clôturées ; les absences excusées restent isolées.</p>
+      </div>
+      <div class="panel-head-actions report-filters">
+        <label class="modal-field" *ngIf="churches.length && !churchSelectionFixed">
+          <span>Église</span>
+          <select [(ngModel)]="reportChurchId" [ngModelOptions]="{ standalone: true }">
+            <option *ngIf="isOrganizationAdmin" value="">Toutes les églises</option>
+            <option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option>
+          </select>
+        </label>
+        <label class="modal-field"><span>Du</span><input type="date" [(ngModel)]="reportStart" [ngModelOptions]="{ standalone: true }" /></label>
+        <label class="modal-field"><span>Au</span><input type="date" [(ngModel)]="reportEnd" [ngModelOptions]="{ standalone: true }" /></label>
+        <button class="btn btn-primary btn-compact" type="button" (click)="loadReport()" [disabled]="!isOrganizationAdmin && !reportChurchId">Afficher</button>
+      </div>
+    </div>
+
+    <div class="report-metrics" *ngIf="report; else noReport">
+      <article class="kpi"><span class="kpi-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Séances clôturées</span><strong>{{ report.sessions.closed }}</strong><small>sur la période</small></div></article>
+      <article class="kpi"><span class="kpi-icon blue"><svg class="icon"><use href="#i-users"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Attendus</span><strong>{{ report.attendance.expected }}</strong><small>présences attendues</small></div></article>
+      <article class="kpi"><span class="kpi-icon"><svg class="icon"><use href="#i-check-square"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Présents</span><strong>{{ report.attendance.present }}</strong><small>sur la période</small></div></article>
+      <article class="kpi"><span class="kpi-icon rose"><svg class="icon"><use href="#i-alert"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Absents</span><strong>{{ report.attendance.absent }}</strong><small>absences constatées</small></div></article>
+      <article class="kpi"><span class="kpi-icon purple"><svg class="icon"><use href="#i-shield"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Excusés</span><strong>{{ report.attendance.excused }}</strong><small>absences justifiées</small></div></article>
+      <article class="kpi"><span class="kpi-icon orange"><svg class="icon"><use href="#i-clock"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Retards</span><strong>{{ report.attendance.late }}</strong><small>arrivées tardives</small></div></article>
+      <article class="kpi"><span class="kpi-icon blue"><svg class="icon"><use href="#i-arrow"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Départs anticipés</span><strong>{{ report.attendance.early_departure }}</strong><small>départs enregistrés</small></div></article>
+      <article class="kpi"><span class="kpi-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span><div class="kpi-copy"><span class="kpi-label">Taux de présence</span><strong>{{ reportRateLabel }} %</strong><small>présents / attendus</small></div><span class="trend">Période</span></article>
+    </div>
+    <ng-template #noReport>
+      <div class="empty-state">
+        <span class="empty-state-icon"><svg class="icon"><use href="#i-file"></use></svg></span>
+        <strong>Aucun rapport disponible</strong>
+        <span>Choisissez une période et une église, puis affichez le rapport.</span>
+      </div>
+    </ng-template>
+    <p class="hint report-hint">Le taux utilise présents, retards et départs anticipés rapportés aux présences attendues pour les séances clôturées. La période affichée exclut les séances annulées et en cours.</p>
+  </section>
+
+  <ng-container *ngIf="activeView === 'alerts'">
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Suivi pastoral</p>
+          <h2>Alertes d’assiduité</h2>
+          <p>Les alertes sont des signaux de suivi, jamais des sanctions automatiques.</p>
+        </div>
+        <div class="panel-head-actions">
+          <span class="tab-badge" [class.warn]="activeAlertCount > 0">{{ activeAlertCount }}</span>
+          <button class="btn btn-secondary btn-compact" type="button" (click)="loadAlerts()">Actualiser</button>
+        </div>
+      </div>
+
+      <div class="alert-cards" *ngIf="alerts.length; else noAlertsList">
+        <article class="alert-card" *ngFor="let alert of alerts; trackBy: trackByAlertId">
+          <span class="alert-avatar avatar" [ngClass]="avatarToneFromName(alert.member_name)">{{ alertInitials(alert.member_name) }}</span>
+          <div class="alert-copy">
+            <div class="alert-title">
+              <strong>{{ alert.member_name }}</strong>
+              <span class="status-pill" [ngClass]="alertStatusPillClass(alert.status)">{{ alertStatusLabel(alert.status) }}</span>
+            </div>
+            <span>{{ alertLabel(alert.rule_key) }} · {{ formatAlertDate(alert.created_at) }}</span>
+            <small>{{ alertTriggerSummary(alert) }}</small>
+          </div>
+          <div class="alert-actions">
+            <button class="table-action" type="button" *ngIf="alert.status === 'NEW'" (click)="alertAction(alert, 'seen')">Marquer consultée</button>
+            <button class="table-action" type="button" *ngIf="alert.status === 'NEW' || alert.status === 'SEEN'" (click)="alertAction(alert, 'take')">Prendre en charge</button>
+            <button class="table-action primary-action" type="button" *ngIf="alert.status !== 'RESOLVED'" (click)="resolveAlert(alert)">Résoudre / noter</button>
+          </div>
+        </article>
+      </div>
+
+      <ng-template #noAlertsList>
+        <div class="empty-state">
+          <span class="empty-state-icon"><svg class="icon"><use href="#i-check-circle"></use></svg></span>
+          <strong>Aucune alerte d’assiduité</strong>
+          <span>Les absences répétées et les taux faibles apparaîtront ici pour le suivi pastoral.</span>
+        </div>
+      </ng-template>
+    </section>
+
+    <section class="panel" *ngIf="isOrganizationAdmin">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Paramètres</p>
+          <h2>Règles par église</h2>
+          <p>Définissez les seuils qui déclenchent les alertes d’assiduité.</p>
+        </div>
+      </div>
+      <div class="policy-panel">
+        <label class="modal-field" *ngIf="!churchSelectionFixed">
+          <span>Église</span>
+          <select [(ngModel)]="policyChurchId" [ngModelOptions]="{ standalone: true }" (ngModelChange)="loadPolicy()">
+            <option value="">Choisir une église</option>
+            <option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option>
+          </select>
+        </label>
+        <div class="form-grid" *ngIf="policyChurchId">
+          <label class="modal-field"><span>Absences consécutives</span><input type="number" min="1" [(ngModel)]="policy.consecutive_absences" [ngModelOptions]="{ standalone: true }" /></label>
+          <label class="modal-field"><span>Taux minimal (%)</span><input type="number" min="0" max="100" [(ngModel)]="policy.minimum_attendance_rate" [ngModelOptions]="{ standalone: true }" /></label>
+          <label class="modal-field"><span>Période (semaines)</span><input type="number" min="1" [(ngModel)]="policy.observation_weeks" [ngModelOptions]="{ standalone: true }" /></label>
+          <label class="modal-field"><span>Évaluation</span><select [(ngModel)]="policy.evaluation_frequency" [ngModelOptions]="{ standalone: true }"><option value="DAILY">Quotidienne</option><option value="WEEKLY">Hebdomadaire</option></select></label>
+          <label class="checkbox-field wide"><input type="checkbox" [(ngModel)]="policy.count_excused_absences" [ngModelOptions]="{ standalone: true }" /> Inclure les absences excusées</label>
+          <div class="form-actions wide"><button class="btn btn-primary" type="button" (click)="savePolicy()">Enregistrer les règles</button></div>
+        </div>
+        <p class="hint">Valeurs par défaut : 3 absences, 60 %, 8 semaines et exclusion des absences excusées.</p>
+      </div>
+    </section>
+  </ng-container>
+
+  <div class="modal-backdrop" *ngIf="showCreate" (click)="closeCreateModal()">
+    <section class="modal-card session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <h2 id="session-modal-title">Nouvelle séance</h2>
+          <p>Créez une séance et figez la liste des personnes attendues.</p>
+        </div>
+        <button class="modal-close" type="button" aria-label="Fermer" (click)="closeCreateModal()">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-type-toggle" *ngIf="isOrganizationAdmin">
+          <button class="link-btn" type="button" (click)="showTypeForm = !showTypeForm">{{ showTypeForm ? 'Masquer les types de séance' : 'Gérer les types de séance' }}</button>
+        </div>
+        <section class="modal-fieldset" *ngIf="showTypeForm">
+          <span class="modal-fieldset-title">Nouveau type de séance</span>
+          <form class="form-grid" [formGroup]="typeForm" (ngSubmit)="createType()">
+            <label class="modal-field"><span>Nom du type</span><input formControlName="name" placeholder="Ex. Culte général" /></label>
+            <label class="modal-field"><span>Population par défaut</span><select formControlName="population_rule"><option value="ALL_MEMBERS">Tous les membres actifs</option><option value="MANUAL">Sélection manuelle</option><option value="MINISTRY">Ministère</option><option value="TRIBE">Tribu</option></select></label>
+            <label class="modal-field"><span>Tolérance par défaut (minutes)</span><input type="number" min="0" max="240" formControlName="tolerance_minutes" /></label>
+            <div class="form-actions wide"><button class="btn btn-secondary" type="submit" [disabled]="typeForm.invalid || saving">Enregistrer le type</button></div>
+          </form>
+        </section>
+
+        <form [formGroup]="form" (ngSubmit)="createSession()">
+          <div class="form-grid">
+            <label class="modal-field wide"><span>Intitulé *</span><input formControlName="title" placeholder="Ex. Culte du dimanche" /></label>
+            <label class="modal-field"><span>Type de séance</span><select formControlName="session_type_id"><option value="">Séance ponctuelle</option><option *ngFor="let type of sessionTypes" [value]="type.id">{{ type.name }}</option></select></label>
+            <label class="modal-field" *ngIf="!churchSelectionFixed"><span>Église *</span><select formControlName="church_id"><option value="">Choisir une église</option><option *ngFor="let church of churches" [value]="church.church_id">{{ church.name }}</option></select></label>
+            <label class="modal-field"><span>Campus (facultatif)</span><select formControlName="campus_id"><option value="">Tous les campus</option><option *ngFor="let campus of selectedCampuses" [value]="campus.campus_id">{{ campus.name }}</option></select></label>
+            <label class="modal-field"><span>Début *</span><input type="datetime-local" formControlName="starts_at" /></label>
+            <label class="modal-field"><span>Fin *</span><input type="datetime-local" formControlName="ends_at" /></label>
+            <label class="modal-field"><span>Population attendue</span><select formControlName="population_rule"><option value="">Selon le type</option><option value="ALL_MEMBERS">Tous les membres actifs</option><option value="MANUAL">Sélection manuelle</option><option *ngIf="isOrganizationAdmin" value="MINISTRY">Ministère</option><option *ngIf="isOrganizationAdmin" value="TRIBE">Tribu</option></select></label>
+            <label class="modal-field" *ngIf="isOrganizationAdmin && effectivePopulationRule === 'MINISTRY'"><span>Ministère</span><select formControlName="ministry_id"><option value="">Choisir</option><option *ngFor="let item of ministries" [value]="item.id">{{ item.name }}</option></select></label>
+            <label class="modal-field" *ngIf="isOrganizationAdmin && effectivePopulationRule === 'TRIBE'"><span>Tribu</span><select formControlName="tribe_id"><option value="">Choisir</option><option *ngFor="let item of tribes" [value]="item.id">{{ item.name }}</option></select></label>
+            <label class="modal-field"><span>Tolérance (minutes)</span><input type="number" min="0" max="240" formControlName="tolerance_minutes" /></label>
+            <label class="modal-field"><span>Récurrence</span><select formControlName="recurrence_frequency"><option value="NONE">Aucune</option><option value="WEEKLY">Hebdomadaire (8 semaines)</option><option value="MONTHLY">Mensuelle (8 semaines)</option></select></label>
+          </div>
+
+          <fieldset class="modal-fieldset" *ngIf="effectivePopulationRule === 'MANUAL'">
+            <legend class="modal-fieldset-title">Membres attendus</legend>
+            <div class="member-choices">
+              <label class="checkbox-field" *ngFor="let member of churchMembers"><input type="checkbox" [checked]="selectedMemberIds.includes(member.id)" (change)="toggleMember(member.id, $event)" /> {{ member.first_name }} {{ member.last_name }}</label>
+            </div>
+            <p class="hint" *ngIf="!churchMembers.length">Choisissez d’abord une église ayant des membres actifs.</p>
+          </fieldset>
+
+          <fieldset class="modal-fieldset">
+            <legend class="modal-fieldset-title">Méthodes de pointage</legend>
+            <div class="method-choices">
+              <label class="checkbox-field"><input type="checkbox" [checked]="methods.includes('MANUAL')" (change)="toggleMethod('MANUAL', $event)" /> Manuel</label>
+              <label class="checkbox-field"><input type="checkbox" [checked]="methods.includes('LIST')" (change)="toggleMethod('LIST', $event)" /> Sur liste</label>
+              <label class="checkbox-field"><input type="checkbox" [checked]="methods.includes('QR')" (change)="toggleMethod('QR', $event)" /> QR Code</label>
+              <label class="checkbox-field"><input type="checkbox" [checked]="methods.includes('SELF')" (change)="toggleMethod('SELF', $event)" /> Auto-pointage</label>
+            </div>
+          </fieldset>
+
+          <p class="hint">La liste des membres éligibles est figée à la création. Les séances récurrentes sont générées avec une limite de huit semaines.</p>
+          <div class="form-actions">
+            <button class="btn btn-secondary" type="button" (click)="closeCreateModal()">Annuler</button>
+            <button class="btn btn-primary" type="submit" [disabled]="form.invalid || saving || !methods.length">Créer et figer la liste</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <ng-container *ngIf="participantModalOpen">
+    <div class="modal-backdrop" *ngIf="activeParticipant as participant" (click)="closeParticipantModal()">
+      <section class="modal-card participant-modal" role="dialog" aria-modal="true" aria-labelledby="participant-modal-title" (click)="$event.stopPropagation()">
+        <div class="modal-head">
+          <div>
+            <h2 id="participant-modal-title">{{ participant.first_name }} {{ participant.last_name }}</h2>
+            <p>{{ participant.is_visitor ? 'Visiteur ponctuel' : 'Membre de l’église' }} · {{ selectedSession ? selectedSession.title : 'Séance' }}</p>
+          </div>
+          <button class="modal-close" type="button" aria-label="Fermer" (click)="closeParticipantModal()">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="participant-profile">
+            <span class="avatar large" [ngClass]="avatarTone(participant)">{{ initials(participant) }}</span>
+            <div>
+              <strong>{{ participant.first_name }} {{ participant.last_name }}</strong>
+              <span>{{ participant.attendance ? attendanceLabel(participant.attendance.status) : 'Non pointé' }}</span>
+            </div>
+            <span class="status-pill" [ngClass]="participantPillClass(participant)">{{ participant.attendance ? attendanceLabel(participant.attendance.status) : 'Non pointé' }}</span>
+          </div>
+
+          <div class="participant-meta">
+            <div><span>Arrivée</span><strong>{{ participant.attendance?.checked_in_at ? formatTime(participant.attendance!.checked_in_at) : '—' }}</strong></div>
+            <div><span>Méthode</span><strong>{{ participant.attendance?.method ? methodLabel(participant.attendance!.method) : '—' }}</strong></div>
+            <div><span>Attendu</span><strong>{{ participant.expected_for_absence ? 'Oui' : 'Non' }}</strong></div>
+            <div><span>Ajout</span><strong>{{ participant.addition_reason || 'Liste initiale' }}</strong></div>
+          </div>
+
+          <div class="participant-actions-modal">
+            <button class="btn btn-primary btn-compact" type="button" *ngIf="canCheckInParticipant(participant)" (click)="checkInParticipant(participant)">Pointer présent</button>
+            <button class="btn btn-secondary btn-compact" type="button" *ngIf="participant.attendance?.status === 'ABSENT'" (click)="excuseParticipant(participant)">Soumettre une justification</button>
+            <button class="btn btn-secondary btn-compact" type="button" *ngIf="participant.attendance && (participant.attendance!.status === 'PRESENT' || participant.attendance!.status === 'LATE')" (click)="earlyDepartureParticipant(participant)">Départ anticipé</button>
+            <button class="btn btn-secondary btn-compact" type="button" *ngIf="participant.attendance" (click)="correctParticipant(participant)">Corriger le statut</button>
+            <button class="btn btn-secondary btn-compact danger-outline" type="button" *ngIf="selectedSession?.status === 'PLANNED' && participant.expected_for_absence && !participant.attendance" (click)="removeExpectedParticipant(participant)">Retirer de la liste</button>
+          </div>
+
+          <div class="participant-history" *ngIf="participant.member_id">
+            <div class="participant-history-head">
+              <strong>Historique récent</strong>
+              <button class="link-btn" type="button" (click)="loadMemberHistory(participant)">Actualiser</button>
+            </div>
+            <div class="history-list" *ngIf="historyMemberId === participant.member_id && memberHistory.length; else noHistory">
+              <div class="history-row" *ngFor="let item of memberHistory">
+                <span>{{ formatDateShort(item.starts_at) }}</span>
+                <strong>{{ item.session_title }}</strong>
+                <span class="status-pill" [ngClass]="attendancePillClass(item.attendance?.status)">{{ item.attendance ? attendanceLabel(item.attendance.status) : 'Non pointé' }}</span>
+              </div>
+            </div>
+            <ng-template #noHistory><p class="empty-note">Aucun historique chargé pour ce membre.</p></ng-template>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn-secondary" type="button" (click)="closeParticipantModal()">Fermer</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </ng-container>
+</main>

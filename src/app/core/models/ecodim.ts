@@ -12,6 +12,7 @@ export interface EcodimContext {
 
 export interface EcodimChild {
   id: string;
+  church_id: string;
   reference: string;
   first_name: string;
   last_name: string;

@@ -18,7 +18,7 @@ import { TenantService } from '../../../core/services/tenant.service';
       <nav class="breadcrumbs"><a routerLink="/dashboard">ChurchOS</a><span>/</span><strong>Personnes</strong></nav>
       <header class="people-heading"><div class="people-title"><h1>Personnes</h1><p>Fiches de personnes, conversion en membres</p></div><button type="button" class="primary" (click)="openCreate()">＋ Nouvelle personne</button></header>
       <p *ngIf="errorMessage" class="notice error" role="alert">{{ errorMessage }}</p><p *ngIf="successMessage" class="notice success" role="status">{{ successMessage }}</p>
-      <p *ngIf="invitationToken" class="token-box">Code d’invitation à 5 chiffres à transmettre pour activer le compte : <code>{{ invitationToken }}</code></p>
+      <p *ngIf="invitationToken" class="token-box">Jeton d’invitation à transmettre pour activer le compte : <code>{{ invitationToken }}</code></p>
 
       <div class="modal-backdrop" *ngIf="formOpen" (click)="closeForm()"><form class="editor modal" [formGroup]="form" (ngSubmit)="savePerson()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="person-form-title">
         <div class="editor-heading"><h2 id="person-form-title">{{ editingId ? 'Modifier la personne' : 'Nouvelle personne' }}</h2><button type="button" aria-label="Fermer" (click)="closeForm()">×</button></div>
@@ -194,7 +194,7 @@ export class PersonListComponent implements OnInit {
     const payload = { ...this.conversionForm.getRawValue(), email: this.conversionPerson.email ?? '', phone: this.conversionPerson.phone ?? '', gender: this.conversionPerson.gender ?? '', date_of_birth: this.conversionPerson.date_of_birth ?? '' } as PersonMembershipRequest;
     this.saving = true; this.clearMessages();
     this.personService.convertToMember(this.conversionPerson.id, payload).subscribe({
-      next: (result) => { this.invitationToken = result.invitation_token; this.successMessage = 'Conversion réussie. Transmettez le code à 5 chiffres pour que le membre crée son nom d’utilisateur et son mot de passe.'; this.conversionPerson = null; this.saving = false; this.reload(); },
+      next: (result) => { this.invitationToken = result.invitation_token; this.successMessage = 'Conversion réussie. Transmettez le jeton pour que le membre crée son nom d’utilisateur et son mot de passe.'; this.conversionPerson = null; this.saving = false; this.reload(); },
       error: (error) => { this.errorMessage = this.describeError(error); this.saving = false; },
     });
   }

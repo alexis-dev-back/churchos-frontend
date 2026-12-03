@@ -23,6 +23,8 @@ export interface PastoralCase {
   next_due_at: string | null;
   closed_at: string | null;
   archived_at: string | null;
+  created_at: string;
+  updated_at: string;
   possible_duplicates?: Array<{ id: string; title: string; status: string }>;
 }
 
@@ -36,6 +38,7 @@ export interface PastoralInteraction {
   outcome: string | null;
   can_read_outcome: boolean;
   next_due_at: string | null;
+  created_at?: string;
 }
 
 export interface PastoralNote {
@@ -60,6 +63,8 @@ export interface PastoralTask {
   due_at: string | null;
   status: string;
   recurrence: string;
+  is_overdue?: boolean;
+  created_at?: string;
 }
 
 export interface PastoralAssigneeSuggestion {
@@ -80,13 +85,15 @@ export interface PastoralNotification {
 
 export interface PastoralPrayerRequest {
   id: string;
+  church: string;
   church_name: string;
   is_anonymous: boolean;
   subject_name: string | null;
-  category: string;
+  assigned_to_name: string | null;
   content: string;
   status: string;
   created_at: string;
+  updated_at: string;
 }
 
 export interface PastoralDashboard {

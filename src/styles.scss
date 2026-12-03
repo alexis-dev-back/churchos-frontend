@@ -1,5 +1,8 @@
 ﻿@use './app/features/configuration/configuration-dashboard.global';
 @use './app/features/tasks/tasks-calendar.global';
+@use './app/features/pastoral/pastoral-shared.global';
+@use './app/features/pastoral/pastoral.component.global';
+@use './app/features/pastoral/pastoral-detail.global';
 
 :root {
   --primary: #2A8768;
@@ -327,6 +330,10 @@ input, select, textarea { accent-color: var(--primary); }
 
 app-ecodim-dashboard {
   @import './app/features/ecodim/ecodim-dashboard.component.scss';
+}
+
+app-ecodim-child-detail {
+  @import './app/features/ecodim/ecodim-child-detail.component.scss';
 }
 .ministry-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .ministry-title, .heading-actions { display: flex; align-items: center; gap: 12px; }
@@ -3806,4 +3813,165 @@ app-finance-dashboard .history-table .history-empty {
   app-finance-dashboard .history-table td.check-column {
     padding-left: 14px;
   }
+}
+
+/* ===== Final shell alignment with the validated ChurchOS / ECODIM mockup ===== */
+.app-shell .content-shell {
+  margin-left: 236px !important;
+}
+
+.app-shell app-topbar .topbar,
+.app-shell:has(app-family-list) app-topbar .topbar,
+.app-shell:has(app-member-list) app-topbar .topbar {
+  height: 58px !important;
+  padding: 0 23px !important;
+  border-bottom: 1px solid #E3EBE7 !important;
+  background: rgba(255, 255, 255, .96) !important;
+  box-shadow: 0 1px 2px rgba(17, 66, 50, .025) !important;
+  backdrop-filter: blur(10px);
+}
+
+.app-shell app-topbar .topbar-left,
+.app-shell:has(app-family-list) app-topbar .topbar-left,
+.app-shell:has(app-member-list) app-topbar .topbar-left {
+  justify-content: flex-start;
+}
+
+.app-shell app-topbar .profile-meta .name,
+.app-shell:has(app-family-list) app-topbar .profile-meta .name,
+.app-shell:has(app-member-list) app-topbar .profile-meta .name {
+  color: #1B2A24 !important;
+  font-size: 11px !important;
+}
+
+.app-shell app-topbar .profile-meta .role,
+.app-shell:has(app-family-list) app-topbar .profile-meta .role,
+.app-shell:has(app-member-list) app-topbar .profile-meta .role {
+  color: #7A8A84 !important;
+  font-size: 9.5px !important;
+}
+
+.app-shell app-topbar .caret,
+.app-shell:has(app-family-list) app-topbar .caret,
+.app-shell:has(app-member-list) app-topbar .caret {
+  color: #7A8A84 !important;
+}
+
+.app-shell app-topbar .menu-btn,
+.app-shell:has(app-family-list) app-topbar .menu-btn,
+.app-shell:has(app-member-list) app-topbar .menu-btn {
+  border-color: #E3EBE7;
+  background: #fff;
+  color: #3F5049;
+}
+
+.app-shell:has(app-ecodim-dashboard) .page-content,
+.app-shell:has(app-ecodim-child-detail) .page-content {
+  padding: 0 !important;
+  background: #F4F8F6 !important;
+}
+
+.app-shell app-ecodim-dashboard .panel,
+.app-shell app-ecodim-child-detail .panel {
+  border-radius: 12px !important;
+}
+
+@media (max-width: 1050px) {
+  .app-shell .content-shell {
+    margin-left: 0 !important;
+  }
+}
+
+@media print {
+  .app-shell app-sidebar,
+  .app-shell app-topbar {
+    display: none !important;
+  }
+
+  .app-shell .content-shell {
+    margin-left: 0 !important;
+  }
+
+  .app-shell:has(app-ecodim-child-detail) .page-content {
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  app-ecodim-child-detail,
+  app-ecodim-child-detail * {
+    visibility: visible !important;
+  }
+
+  app-ecodim-child-detail .page {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}
+
+/* ---- Attendance / Presence overview ---- */
+app-attendance {
+  @import './app/features/attendance/attendance-presence.scss';
+}
+
+.app-shell:has(app-attendance) .page-content {
+  padding: 0 !important;
+  background: #F4F8F6 !important;
+}
+
+/* ---- Communication par église ---- */
+app-communication {
+  @import './app/features/communication/communication-app.scss';
+}
+
+body.drawer-open {
+  overflow: hidden;
+}
+
+.app-shell:has(app-communication) .page-content {
+  padding: 0 !important;
+  background: #F4F8F6 !important;
+}
+
+/* ---- ?v?nements ---- */
+app-event-management {
+  --primary-soft: #EAF5F1;
+  --primary-soft-2: #DDF0E8;
+  --primary-ink: #114232;
+  --text: #1B2A24;
+  --text-soft: #3F5049;
+  --surface-2: #F6F9F8;
+  --muted-2: #98A6A1;
+  --orange: #D87321;
+  --orange-soft: #FFF2E6;
+  --blue: #2E6FAE;
+  --blue-soft: #EAF2FB;
+  --purple: #6F55C8;
+  --purple-soft: #F0ECFB;
+  --rose: #C0506F;
+  --rose-soft: #FCEDF2;
+  --teal: #247C76;
+  --teal-soft: #E8F6F4;
+  --danger: #C84A44;
+  --danger-soft: #FDECEA;
+  --success: #218457;
+  --success-soft: #E9F7F0;
+  --radius-lg: 14px;
+
+  @import './app/features/events/event-management.component.scss';
+}
+
+.app-shell:has(app-event-management) .page-content {
+  padding: 0 !important;
+  background: #F4F8F6 !important;
+}
+
+body.events-drawer-open {
+  overflow: hidden;
+}
+
+/* ---- Suivi pastoral ---- */
+.app-shell:has(app-pastoral) .page-content,
+.app-shell:has(app-pastoral-case-detail) .page-content {
+  padding: 0 !important;
+  background: #F4F8F6 !important;
 }

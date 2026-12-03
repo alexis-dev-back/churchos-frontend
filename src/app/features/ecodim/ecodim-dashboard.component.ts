@@ -1,10 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import {
   EcodimChild,
-  EcodimChildDetail,
   EcodimClass,
   EcodimContext,
   EcodimDashboard,
@@ -15,15 +15,22 @@ import {
 } from '../../core/models/ecodim';
 import { EcodimService } from '../../core/services/ecodim.service';
 
-type EcodimTab = 'overview' | 'children' | 'classes' | 'staff';
+export type EcodimTab = 'overview' | 'attendance' | 'children' | 'classes' | 'staff';
+
+interface AgeLegendItem {
+  label: string;
+  count: number;
+  colorClass: string;
+  color: string;
+}
 
 @Component({
   selector: 'app-ecodim-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './ecodim-dashboard.component.html',
 })
-export class EcodimDashboardComponent implements OnInit {
+export class EcodimDashboardComponent implements OnInit, OnDestroy {
   context: EcodimContext | null = null;
   dashboard: EcodimDashboard | null = null;
   childrenPage: EcodimPage<EcodimChild> | null = null;
@@ -31,39 +38,30 @@ export class EcodimDashboardComponent implements OnInit {
   staff: EcodimStaffAssignment[] = [];
   members: EcodimMember[] = [];
   families: EcodimFamily[] = [];
-  selectedChild: EcodimChildDetail | null = null;
   selectedChurchId = '';
   selectedTab: EcodimTab = 'overview';
   search = '';
+  overviewSearch = '';
   familySearch = '';
   familyOptionsOpen = false;
   page = 1;
   loading = true;
   saving = false;
-  loadingChild = false;
   showChildForm = false;
   showClassForm = false;
   showStaffForm = false;
-  showIdentityForm = false;
-  showEnrollmentForm = false;
-  showGuardianForm = false;
-  showPickupForm = false;
   showSessionForm = false;
-  pendingHandoffId = '';
-  pendingRevokeAuthorizationId = '';
-  handoffNote = '';
-  selectedEnrollmentClassId = '';
   errorMessage = '';
-  successMessage = '';
+  toastMessage = '';
+  toastKind: 'success' | 'error' = 'success';
+  toastVisible = false;
   childForm = { first_name: '', last_name: '', date_of_birth: '', gender: '', member: '', family: '' };
   classForm = { name: '', level: '', minimum_age: '', maximum_age: '', capacity: '' };
-  pickupForm = { name: '', phone: '', relationship: '', valid_until: '', member: '' };
-  guardianForm = { name: '', phone: '', relationship: '', is_legal_guardian: true, is_primary_contact: false, member: '' };
   sessionForm = { title: '', starts_at: '', ends_at: '', location: '', ecodim_class: '' };
-  childIdentityForm = { member: '', family: '' };
   staffForm = { member: '', role: 'CHECK_IN' as EcodimStaffAssignment['role'] };
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private ecodimService: EcodimService) {}
+  constructor(private ecodimService: EcodimService, private router: Router) {}
 
   ngOnInit(): void {
     this.ecodimService.getContext().subscribe({
@@ -86,6 +84,12 @@ export class EcodimDashboardComponent implements OnInit {
     });
   }
 
+  ngOnDestroy(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+    }
+  }
+
   get selectedChurchName(): string {
     return this.context?.churches.find((church) => church.church_id === this.selectedChurchId)?.name ?? '';
   }
@@ -94,74 +98,142 @@ export class EcodimDashboardComponent implements OnInit {
     return (this.context?.churches.length ?? 0) > 1;
   }
 
-  get filteredFamilies(): EcodimFamily[] {
-    const query = this.familySearch.trim().toLocaleLowerCase();
-    return query
-      ? this.families.filter((family) => family.name.toLocaleLowerCase().includes(query))
-      : this.families;
+  get todayLabel(): string {
+    const label = new Intl.DateTimeFormat('fr-FR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date());
+    return label.charAt(0).toUpperCase() + label.slice(1);
   }
 
-  selectFamily(family: EcodimFamily | null): void {
-    this.childForm.family = family?.id ?? '';
-    this.familySearch = family?.name ?? '';
-    this.familyOptionsOpen = false;
+  get activeChildren(): number {
+    return this.dashboard?.summary.active_children ?? 0;
   }
 
-  closeEcodimModals(): void {
-    this.showChildForm = false;
-    this.showClassForm = false;
-    this.showSessionForm = false;
-    this.showStaffForm = false;
-    this.showIdentityForm = false;
-    this.showEnrollmentForm = false;
-    this.showGuardianForm = false;
-    this.showPickupForm = false;
-    this.pendingHandoffId = '';
-    this.pendingRevokeAuthorizationId = '';
+  get activeClasses(): number {
+    return this.dashboard?.summary.active_classes ?? 0;
   }
 
-  searchFamilyNames(query: string): void {
-    this.familySearch = query;
-    this.childForm.family = '';
-    this.familyOptionsOpen = true;
+  get responsibles(): number {
+    return this.dashboard?.summary.responsibles ?? 0;
   }
 
-  get maxRegistrationCount(): number {
-    return Math.max(1, ...(this.dashboard?.registrations_by_month.flatMap((item) => [item.children, item.adolescents]) ?? []));
+  get upcomingSessions(): number {
+    return this.dashboard?.summary.upcoming_sessions ?? 0;
+  }
+
+  get newThisMonth(): number {
+    return this.dashboard?.summary.new_children_this_month ?? 0;
+  }
+
+  get recentChildren(): EcodimChild[] {
+    return this.dashboard?.recent_children ?? [];
+  }
+
+  get filteredRecentChildren(): EcodimChild[] {
+    const query = this.overviewSearch.trim().toLocaleLowerCase('fr-FR');
+    if (!query) {
+      return this.recentChildren;
+    }
+    return this.recentChildren.filter((child) =>
+      `${child.first_name} ${child.last_name} ${child.reference} ${child.current_class_name ?? ''}`
+        .toLocaleLowerCase('fr-FR')
+        .includes(query),
+    );
+  }
+
+  get securityIssueCount(): number {
+    return this.recentChildren.filter((child) => !child.current_class_id || !child.primary_guardian_name).length;
+  }
+
+  get childrenWithClassCount(): number {
+    return this.recentChildren.filter((child) => !!child.current_class_id).length;
+  }
+
+  get heroClassCoverage(): number {
+    if (!this.recentChildren.length) {
+      return 0;
+    }
+    return Math.round(this.childrenWithClassCount / this.recentChildren.length * 100);
+  }
+
+  get classOccupancy(): number {
+    const withCapacity = (this.dashboard?.classes ?? []).filter((group) => !!group.capacity);
+    const capacity = withCapacity.reduce((sum, group) => sum + (group.capacity ?? 0), 0);
+    if (!capacity) {
+      return 0;
+    }
+    const enrolled = withCapacity.reduce((sum, group) => sum + (group.active_children_count ?? 0), 0);
+    return Math.min(100, Math.round(enrolled / capacity * 100));
+  }
+
+  get teamRoles(): Array<{ label: string; count: number; tone: string }> {
+    const active = this.staff.filter((assignment) => assignment.is_active);
+    return [
+      { label: 'Accueil', count: active.filter((item) => item.role === 'CHECK_IN').length, tone: '' },
+      { label: 'Animation', count: active.filter((item) => item.role === 'DIRECTOR').length, tone: 'orange' },
+      { label: 'Sécurité', count: active.filter((item) => item.role === 'CHILD_SAFETY').length, tone: 'blue' },
+    ];
+  }
+
+  get activeStaffCount(): number {
+    return this.staff.filter((assignment) => assignment.is_active).length;
+  }
+
+  get staffPreview(): EcodimStaffAssignment[] {
+    return this.staff.filter((assignment) => assignment.is_active).slice(0, 2);
+  }
+
+  get ageLegend(): AgeLegendItem[] {
+    const entries = [
+      { label: '3–5 ans', key: '3-5' as const, colorClass: '', color: '#2A8768' },
+      { label: '6–11 ans', key: '6-11' as const, colorClass: 'orange', color: '#E87722' },
+      { label: '12–14 ans', key: '12-14' as const, colorClass: 'purple', color: '#7B5AD6' },
+      { label: '15–17 ans', key: '15-17' as const, colorClass: 'blue', color: '#2E6FAE' },
+      { label: 'Autres / non renseigné', key: 'other' as const, colorClass: 'rose', color: '#CF5C86' },
+    ];
+    return entries.map((entry) => {
+      const count = (this.dashboard?.age_distribution ?? [])
+        .filter((item) => entry.key === 'other' ? item.label === 'other' || item.label === 'unknown' : item.label === entry.key)
+        .reduce((sum, item) => sum + item.count, 0);
+      return { label: entry.label, count, colorClass: entry.colorClass, color: entry.color };
+    });
   }
 
   get ageDonutBackground(): string {
-    const counts = this.dashboard?.age_distribution.map((item) => item.count) ?? [];
-    const total = counts.reduce((sum, count) => sum + count, 0);
+    const total = this.ageLegend.reduce((sum, item) => sum + item.count, 0);
     if (!total) {
-      return '#edf2ef';
+      return '#EDF2EF';
     }
-    const colors = ['#2A8768', '#20b685', '#7a56df', '#f28b27', '#e879a9', '#b3bfba'];
     let offset = 0;
-    const segments = counts.map((count, index) => {
+    const segments = this.ageLegend.map((item) => {
       const start = offset;
-      offset += count / total * 100;
-      return `${colors[index % colors.length]} ${start}% ${offset}%`;
+      offset += item.count / total * 100;
+      return `${item.color} ${start}% ${offset}%`;
     });
     return `conic-gradient(${segments.join(', ')})`;
   }
 
-  registrationLine(series: 'children' | 'adolescents'): string {
-    const values = this.dashboard?.registrations_by_month ?? [];
-    if (!values.length) {
-      return '';
+  get filteredFamilies(): EcodimFamily[] {
+    const query = this.familySearch.trim().toLocaleLowerCase('fr-FR');
+    return query
+      ? this.families.filter((family) => family.name.toLocaleLowerCase('fr-FR').includes(query))
+      : this.families;
+  }
+
+  get totalPages(): number {
+    if (!this.childrenPage || !this.childrenPage.results.length) {
+      return 1;
     }
-    return values.map((item, index) => {
-      const x = values.length === 1 ? 50 : index * (100 / (values.length - 1));
-      const y = 82 - (item[series] / this.maxRegistrationCount) * 65;
-      return `${x},${y}`;
-    }).join(' ');
+    return Math.max(1, Math.ceil(this.childrenPage.count / this.childrenPage.results.length));
   }
 
   setTab(tab: EcodimTab): void {
     this.selectedTab = tab;
     this.errorMessage = '';
-    this.successMessage = '';
+    this.closeEcodimModals();
     if (tab === 'children') {
       this.page = 1;
       this.loadChildren();
@@ -169,18 +241,31 @@ export class EcodimDashboardComponent implements OnInit {
       this.loadClasses();
     } else if (tab === 'staff') {
       this.loadStaff();
+    } else if (tab === 'attendance') {
+      this.scrollToSection('attendance');
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  }
+
+  openAttendance(): void {
+    this.setTab('attendance');
   }
 
   onChurchChange(): void {
     this.dashboard = null;
     this.childrenPage = null;
     this.classes = [];
+    this.staff = [];
     this.members = [];
     this.families = [];
+    this.search = '';
+    this.overviewSearch = '';
+    this.selectedTab = 'overview';
     this.loadMembers();
     this.loadFamilies();
     this.loadDashboard();
+    this.notify(`Données ECODIM chargées pour ${this.selectedChurchName}.`, 'success');
   }
 
   loadMembers(): void {
@@ -213,6 +298,7 @@ export class EcodimDashboardComponent implements OnInit {
       next: (dashboard) => {
         this.dashboard = dashboard;
         this.loading = false;
+        this.loadStaff(true);
       },
       error: (error: HttpErrorResponse) => {
         this.loading = false;
@@ -255,21 +341,70 @@ export class EcodimDashboardComponent implements OnInit {
     });
   }
 
-  loadStaff(): void {
+  loadStaff(silent = false): void {
     if (!this.selectedChurchId) {
       return;
     }
-    this.loading = true;
+    if (!silent) {
+      this.loading = true;
+    }
     this.ecodimService.getStaff(this.selectedChurchId).subscribe({
       next: (staff) => {
         this.staff = staff;
-        this.loading = false;
+        if (!silent) {
+          this.loading = false;
+        }
       },
       error: (error: HttpErrorResponse) => {
-        this.loading = false;
-        this.handleError(error);
+        if (!silent) {
+          this.loading = false;
+          this.handleError(error);
+        }
       },
     });
+  }
+
+  openChild(child: EcodimChild): void {
+    void this.router.navigate(['/ecodim/children', child.id]);
+  }
+
+  openChildForm(): void {
+    this.showChildForm = true;
+    this.errorMessage = '';
+  }
+
+  openClassForm(): void {
+    this.showClassForm = true;
+    this.errorMessage = '';
+  }
+
+  openSessionForm(): void {
+    this.showSessionForm = true;
+    this.errorMessage = '';
+  }
+
+  openStaffForm(): void {
+    this.showStaffForm = true;
+    this.errorMessage = '';
+  }
+
+  closeEcodimModals(): void {
+    this.showChildForm = false;
+    this.showClassForm = false;
+    this.showStaffForm = false;
+    this.showSessionForm = false;
+  }
+
+  selectFamily(family: EcodimFamily | null): void {
+    this.childForm.family = family?.id ?? '';
+    this.familySearch = family?.name ?? '';
+    this.familyOptionsOpen = false;
+  }
+
+  searchFamilyNames(query: string): void {
+    this.familySearch = query;
+    this.childForm.family = '';
+    this.familyOptionsOpen = true;
   }
 
   submitStaff(): void {
@@ -283,7 +418,7 @@ export class EcodimDashboardComponent implements OnInit {
         this.saving = false;
         this.showStaffForm = false;
         this.staffForm = { member: '', role: 'CHECK_IN' };
-        this.successMessage = 'Le membre a été affecté à l’équipe ECODIM.';
+        this.notify('Le membre a été affecté à l’équipe ECODIM.', 'success');
         this.loadStaff();
       },
       error: (error: HttpErrorResponse) => {
@@ -296,197 +431,13 @@ export class EcodimDashboardComponent implements OnInit {
   toggleStaff(assignment: EcodimStaffAssignment): void {
     this.ecodimService.updateStaff(assignment.id, !assignment.is_active).subscribe({
       next: () => {
-        this.successMessage = assignment.is_active ? 'L’affectation a été désactivée.' : 'L’affectation a été réactivée.';
-        this.loadStaff();
+        this.notify(
+          assignment.is_active ? 'L’affectation a été désactivée.' : 'L’affectation a été réactivée.',
+          'success',
+        );
+        this.loadStaff(true);
       },
       error: (error: HttpErrorResponse) => this.handleError(error),
-    });
-  }
-
-  openChild(child: EcodimChild): void {
-    this.loadingChild = true;
-    this.selectedChild = null;
-    this.showPickupForm = false;
-    this.showGuardianForm = false;
-    this.showIdentityForm = false;
-    this.showEnrollmentForm = false;
-    this.pendingHandoffId = '';
-    this.pendingRevokeAuthorizationId = '';
-    this.selectedEnrollmentClassId = child.current_class_id ?? '';
-    if (this.context?.can_manage) {
-      this.ecodimService.getClasses(this.selectedChurchId).subscribe({
-        next: (classes) => this.classes = classes,
-        error: (error: HttpErrorResponse) => this.handleError(error),
-      });
-    }
-    this.ecodimService.getChild(child.id).subscribe({
-      next: (detail) => {
-        this.selectedChild = detail;
-        this.selectedEnrollmentClassId = detail.current_class_id ?? '';
-        this.childIdentityForm = { member: detail.member ?? '', family: detail.family ?? '' };
-        this.loadingChild = false;
-      },
-      error: (error: HttpErrorResponse) => {
-        this.loadingChild = false;
-        this.handleError(error);
-      },
-    });
-  }
-
-  closeChild(): void {
-    this.selectedChild = null;
-    this.showPickupForm = false;
-    this.showGuardianForm = false;
-    this.showIdentityForm = false;
-    this.showEnrollmentForm = false;
-    this.pendingHandoffId = '';
-    this.pendingRevokeAuthorizationId = '';
-  }
-
-  submitPickupAuthorization(): void {
-    const child = this.selectedChild;
-    if (!child || this.saving) {
-      return;
-    }
-    this.saving = true;
-    this.errorMessage = '';
-    this.ecodimService.createPickupAuthorization(child.id, {
-      name: this.pickupForm.name.trim(),
-      phone: this.pickupForm.phone.trim(),
-      relationship: this.pickupForm.relationship.trim(),
-      valid_until: this.pickupForm.valid_until || null,
-      member: this.pickupForm.member || null,
-    }).subscribe({
-      next: () => {
-        this.saving = false;
-        this.showPickupForm = false;
-        this.pickupForm = { name: '', phone: '', relationship: '', valid_until: '', member: '' };
-        this.successMessage = 'La personne a été ajoutée à la liste des personnes autorisées.';
-        this.openChild(child);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.saving = false;
-        this.handleError(error);
-      },
-    });
-  }
-
-  submitGuardian(): void {
-    const child = this.selectedChild;
-    if (!child || this.saving) {
-      return;
-    }
-    this.saving = true;
-    this.errorMessage = '';
-    this.ecodimService.createGuardian(child.id, {
-      ...this.guardianForm,
-      name: this.guardianForm.name.trim(),
-      phone: this.guardianForm.phone.trim(),
-      relationship: this.guardianForm.relationship.trim(),
-      member: this.guardianForm.member || null,
-    }).subscribe({
-      next: () => {
-        this.saving = false;
-        this.showGuardianForm = false;
-        this.guardianForm = { name: '', phone: '', relationship: '', is_legal_guardian: true, is_primary_contact: false, member: '' };
-        this.successMessage = 'Le responsable a été ajouté au dossier.';
-        this.openChild(child);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.saving = false;
-        this.handleError(error);
-      },
-    });
-  }
-
-  confirmHandoff(): void {
-    const child = this.selectedChild;
-    if (!child || !this.pendingHandoffId || this.saving) {
-      return;
-    }
-    this.saving = true;
-    this.errorMessage = '';
-    this.ecodimService.recordHandoff(child.id, this.pendingHandoffId, this.handoffNote.trim()).subscribe({
-      next: () => {
-        this.saving = false;
-        this.pendingHandoffId = '';
-        this.handoffNote = '';
-        this.successMessage = 'La remise de l’enfant a été enregistrée.';
-        this.openChild(child);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.saving = false;
-        this.handleError(error);
-      },
-    });
-  }
-
-  confirmRevokeAuthorization(): void {
-    const child = this.selectedChild;
-    const authorizationId = this.pendingRevokeAuthorizationId;
-    if (!child || !authorizationId || this.saving) {
-      return;
-    }
-    this.saving = true;
-    this.errorMessage = '';
-    this.ecodimService.revokePickupAuthorization(child.id, authorizationId).subscribe({
-      next: () => {
-        this.saving = false;
-        this.pendingRevokeAuthorizationId = '';
-        this.successMessage = 'L’autorisation de récupération a été révoquée.';
-        this.openChild(child);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.saving = false;
-        this.handleError(error);
-      },
-    });
-  }
-
-  enrollSelectedChild(): void {
-    const child = this.selectedChild;
-    if (!child || !this.selectedEnrollmentClassId || this.saving) {
-      return;
-    }
-    this.saving = true;
-    this.errorMessage = '';
-    this.ecodimService.enrollChild(child.id, this.selectedEnrollmentClassId).subscribe({
-      next: () => {
-        this.saving = false;
-        this.showEnrollmentForm = false;
-        this.successMessage = 'L’enfant a été affecté à la classe.';
-        this.loadDashboard();
-        this.openChild(child);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.saving = false;
-        this.handleError(error);
-      },
-    });
-  }
-
-  updateChildIdentity(): void {
-    const child = this.selectedChild;
-    if (!child || this.saving) {
-      return;
-    }
-    this.saving = true;
-    this.errorMessage = '';
-    this.ecodimService.updateChildIdentity(child.id, {
-      member: this.childIdentityForm.member || null,
-      family: this.childIdentityForm.family || null,
-    }).subscribe({
-      next: () => {
-        this.saving = false;
-        this.showIdentityForm = false;
-        this.successMessage = 'Le rattachement au répertoire a été mis à jour.';
-        this.loadDashboard();
-        this.openChild(child);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.saving = false;
-        this.handleError(error);
-      },
     });
   }
 
@@ -496,7 +447,6 @@ export class EcodimDashboardComponent implements OnInit {
     }
     this.saving = true;
     this.errorMessage = '';
-    this.successMessage = '';
     this.ecodimService.createChild({
       church_id: this.selectedChurchId,
       first_name: this.childForm.first_name.trim(),
@@ -512,7 +462,7 @@ export class EcodimDashboardComponent implements OnInit {
         this.childForm = { first_name: '', last_name: '', date_of_birth: '', gender: '', member: '', family: '' };
         this.familySearch = '';
         this.familyOptionsOpen = false;
-        this.successMessage = 'Le dossier de l’enfant a été créé.';
+        this.notify('Le dossier de l’enfant a été créé.', 'success');
         this.loadDashboard();
         if (this.selectedTab === 'children') {
           this.loadChildren();
@@ -531,7 +481,6 @@ export class EcodimDashboardComponent implements OnInit {
     }
     this.saving = true;
     this.errorMessage = '';
-    this.successMessage = '';
     this.ecodimService.createClass({
       church_id: this.selectedChurchId,
       name: this.classForm.name.trim(),
@@ -544,7 +493,7 @@ export class EcodimDashboardComponent implements OnInit {
         this.saving = false;
         this.showClassForm = false;
         this.classForm = { name: '', level: '', minimum_age: '', maximum_age: '', capacity: '' };
-        this.successMessage = 'La classe a été créée.';
+        this.notify('La classe a été créée.', 'success');
         this.loadDashboard();
         if (this.selectedTab === 'classes') {
           this.loadClasses();
@@ -575,7 +524,7 @@ export class EcodimDashboardComponent implements OnInit {
         this.saving = false;
         this.showSessionForm = false;
         this.sessionForm = { title: '', starts_at: '', ends_at: '', location: '', ecodim_class: '' };
-        this.successMessage = 'La séance a été programmée.';
+        this.notify('La séance a été programmée.', 'success');
         this.loadDashboard();
       },
       error: (error: HttpErrorResponse) => {
@@ -591,7 +540,10 @@ export class EcodimDashboardComponent implements OnInit {
   }
 
   searchDashboardChildren(): void {
-    this.setTab('children');
+    this.search = this.overviewSearch;
+    this.page = 1;
+    this.selectedTab = 'children';
+    this.loadChildren();
   }
 
   changePage(delta: number): void {
@@ -603,12 +555,129 @@ export class EcodimDashboardComponent implements OnInit {
     this.loadChildren();
   }
 
-  isPickupAuthorizationCurrentlyValid(authorization: EcodimChildDetail['pickup_authorizations'][number]): boolean {
-    const today = new Date();
-    const todayLocal = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    return authorization.status === 'ACTIVE'
-      && authorization.valid_from <= todayLocal
-      && (!authorization.valid_until || authorization.valid_until >= todayLocal);
+  classAccent(index: number): string {
+    return ['', 'orange', 'purple', 'blue', 'rose', 'teal'][index % 6];
+  }
+
+  avatarClass(index: number): string {
+    return ['green', 'orange', 'blue', 'rose', 'purple', 'teal'][index % 6];
+  }
+
+  initials(firstName: string, lastName: string): string {
+    return `${firstName?.charAt(0) ?? ''}${lastName?.charAt(0) ?? ''}`.toLocaleUpperCase('fr-FR');
+  }
+
+  staffInitials(assignment: EcodimStaffAssignment): string {
+    const words = assignment.member_name.split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((word) => word.charAt(0)).join('').toLocaleUpperCase('fr-FR');
+  }
+
+  classAgeLabel(group: EcodimClass): string {
+    if (group.minimum_age !== null && group.maximum_age !== null) {
+      return `${group.minimum_age}–${group.maximum_age} ans`;
+    }
+    if (group.minimum_age !== null) {
+      return `Dès ${group.minimum_age} ans`;
+    }
+    if (group.maximum_age !== null) {
+      return `Jusqu’à ${group.maximum_age} ans`;
+    }
+    return group.level || 'Tous âges';
+  }
+
+  classMeta(group: EcodimClass): string {
+    const base = this.classAgeLabel(group);
+    return group.description ? `${base} · ${group.description}` : base;
+  }
+
+  classCountLabel(group: EcodimClass): string {
+    const count = group.active_children_count ?? 0;
+    return group.capacity ? `${count}/${group.capacity}` : `${count}`;
+  }
+
+  classPercent(group: EcodimClass): number {
+    if (!group.capacity) {
+      return 0;
+    }
+    return Math.min(100, Math.round((group.active_children_count ?? 0) / group.capacity * 100));
+  }
+
+  isClassFull(group: EcodimClass): boolean {
+    return !!group.capacity && (group.active_children_count ?? 0) >= group.capacity;
+  }
+
+  classTeamNote(): string {
+    const active = this.staff.filter((assignment) => assignment.is_active).slice(0, 2);
+    return active.length ? active.map((assignment) => assignment.member_name).join(' · ') : 'Responsable à affecter';
+  }
+
+  childStatusLabel(child: EcodimChild): string {
+    if (child.status !== 'ACTIVE') {
+      return child.status === 'INACTIVE' ? 'Inactif' : 'Archivé';
+    }
+    const created = new Date(child.created_at);
+    const days = (Date.now() - created.getTime()) / 86400000;
+    return days <= 30 ? 'Nouveau' : 'Actif';
+  }
+
+  childStatusClass(child: EcodimChild): string {
+    if (child.status !== 'ACTIVE') {
+      return 'absent';
+    }
+    const created = new Date(child.created_at);
+    const days = (Date.now() - created.getTime()) / 86400000;
+    return days <= 30 ? 'new' : 'present';
+  }
+
+  ageLabel(child: EcodimChild): string {
+    return child.age === null ? 'Âge non renseigné' : `${child.age} ans`;
+  }
+
+  genderLabel(child: EcodimChild): string {
+    if (child.gender === 'F') return 'Féminin';
+    if (child.gender === 'M') return 'Masculin';
+    return 'Non renseigné';
+  }
+
+  roleLabel(role: EcodimStaffAssignment['role']): string {
+    if (role === 'DIRECTOR') return 'Direction ECODIM';
+    if (role === 'CHILD_SAFETY') return 'Sécurité des enfants';
+    return 'Pointage';
+  }
+
+  trackByChildId(_: number, child: EcodimChild): string {
+    return child.id;
+  }
+
+  trackByClassId(_: number, group: EcodimClass): string {
+    return group.id;
+  }
+
+  trackByStaffId(_: number, assignment: EcodimStaffAssignment): string {
+    return assignment.id;
+  }
+
+  trackByIndex(index: number): number {
+    return index;
+  }
+
+  private scrollToSection(id: string): void {
+    setTimeout(() => {
+      const section = document.getElementById(id);
+      section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }
+
+  private notify(message: string, kind: 'success' | 'error'): void {
+    this.toastMessage = message;
+    this.toastKind = kind;
+    this.toastVisible = true;
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = setTimeout(() => {
+      this.toastVisible = false;
+    }, 4200);
   }
 
   private handleError(error: HttpErrorResponse): void {
@@ -616,10 +685,12 @@ export class EcodimDashboardComponent implements OnInit {
     const fieldError = error.error && typeof error.error === 'object'
       ? Object.values(error.error).flat().find((value) => typeof value === 'string')
       : null;
-    this.errorMessage = typeof detail === 'string'
+    const message = typeof detail === 'string'
       ? detail
       : typeof fieldError === 'string'
         ? fieldError
         : 'Une erreur est survenue lors du chargement des données ECODIM.';
+    this.errorMessage = message;
+    this.notify(message, 'error');
   }
 }

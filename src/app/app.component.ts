@@ -16,6 +16,7 @@ import { NotificationCenterComponent } from './layout/notifications/notification
 })
 export class AppComponent implements OnInit {
   showApplicationShell = false;
+  isEcodimPage = false;
   mobileMenuOpen = false;
 
   constructor(private router: Router) { this.updateShell(this.router.url); }
@@ -27,5 +28,6 @@ export class AppComponent implements OnInit {
   private updateShell(url: string): void {
     const path = url.split('?')[0];
     this.showApplicationShell = !['/login', '/login-super-admin', '/register', '/accept-invitation', '/', '/admin'].includes(path);
+    this.isEcodimPage = path === '/ecodim' || path.startsWith('/ecodim/');
   }
 }
